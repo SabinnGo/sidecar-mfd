@@ -278,3 +278,9 @@ ui_touch_window.svg
   what:   Open a touch window
   prompt: line icon, touchscreen tap
   search: "touchscreen tap icon svg"
+
+toggleEquipHelmet.svg       what: Helmet on / off
+visor_wipe.svg              what: Wipe the helmet visor
+enter_remote_turret.svg     what: Enter remote turret 1, 2 or 3 (the app draws the number)
+emote_greet.svg / emote_reply.svg / emote_celebrate.svg / emote_taunt.svg / emote_mood.svg
+                            what: Emote group icons, also used on each emote button

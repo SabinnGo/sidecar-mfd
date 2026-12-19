@@ -197,28 +197,48 @@ const PANEL_WIDGETS = {
   status: ["Connection & status", "Game connection, passphrase and help", 6, 6],
 };
 for (const [k, [name, about, w, hh]] of Object.entries(PANEL_WIDGETS)) {
-  W[k] = { name, about, w, h: hh, opts: [], make: (body, c, card, sub) => { const p = PANELS[k]({ body, sub, card }); return (f) => p.update(f); } };
+  W[k] = { name, about, w, h: hh, opts: [], stack: { qt: 220, guns: 200, where: 220, defence: 220 }[k], make: (body, c, card, sub) => { const p = PANELS[k]({ body, sub, card }); return (f) => p.update(f); } };
 }
 
 // ================================================================ buttons
+// Button styles: box (tile, icon above the name), line (a list, icon beside the name), compact (small, tight).
+const BTN_STYLES = ["box", "line", "compact"];
+const BTN_STYLE_LABELS = ["Box", "Line", "Compact"];
+// Smallest width of one button in each style. A thin widget shows fewer columns, down to one.
+const BTN_MIN = { box: 92, line: 150, compact: 76 };
+const BTN_ROW = { box: 70, line: 50, compact: 42 };
+// Columns that fit a card cw px wide at normal size (fewer when the widget is thin), and the size the
+// buttons are drawn at their usual size in.
+function btnRef(st, cols, n, cw, extraH = 0) {
+  cols = clamp(cols, 1, 12);
+  if (cw) cols = Math.max(1, Math.min(cols, Math.floor((cw - 28 + 8) / (BTN_MIN[st] + 8))));
+  const w = Math.min(125, Math.max(BTN_MIN[st] + 8, cw ? (cw - 28) / cols : 125));
+  return [cols * w + 28, Math.ceil(n / cols) * BTN_ROW[st] + 36 + extraH];
+}
+function btnStyle(wd, c) { const st = wd && wd.opts && wd.opts.style; return BTN_STYLES.includes(st) ? st : c.small ? "compact" : "box"; }
+function btnGrid(style, cols) {
+  cols = clamp(cols, 1, 12);
+  return h("div", { class: "g " + style + (style === "compact" ? " small" : ""), style: `grid-template-columns:repeat(auto-fill, minmax(max(${BTN_MIN[style]}px, calc((100% - ${(cols - 1) * 8}px) / ${cols})), 1fr))` });
+}
+const styleOpt = { k: "style", label: "Style", type: "select", options: BTN_STYLES, labels: BTN_STYLE_LABELS, def: "box" };
+
 // opts.actions: [{ a: action, l?: label, c?: colour, w?: 2 }]
 W.buttons = {
   name: "Buttons", about: "Any game actions as touch buttons", w: 6, h: 4,
   opts: [
-    { k: "cols", label: "Columns", type: "num", def: 4 },
-    { k: "small", label: "Compact buttons (one line)", type: "bool", def: false },
+    styleOpt,
+    { k: "cols", label: "Columns (fewer when the widget is thin)", type: "num", def: 4 },
     { k: "icons", label: "Show icons", type: "bool", def: true },
   ],
   title: () => "Buttons",
   // Buttons are drawn at their usual size when each one gets about 125 × 66 px.
-  zoomRef(c, wd) {
+  zoomRef(c, wd, cw) {
     const n = Math.max(1, ((wd.opts && wd.opts.actions) || []).reduce((a, s) => a + (s.w === 2 ? 2 : 1), 0));
-    const cols = clamp(c.cols, 1, 12), rows = Math.ceil(n / cols);
-    return [cols * 125 + 24, rows * (c.small ? 50 : 70) + 36];
+    return btnRef(btnStyle(wd, c), c.cols, n, cw);
   },
   make(body, c, card, sub) {
     const specs = (card._wd && card._wd.opts && card._wd.opts.actions) || [];
-    const grid = h("div", { class: "g" + (c.small ? " small" : ""), style: `grid-template-columns:repeat(${clamp(c.cols, 1, 12)}, minmax(0, 1fr))` });
+    const grid = btnGrid(btnStyle(card._wd, c), c.cols);
     const empty = h("div", { class: "empty" });
     const btns = specs.map((sp) => actionButton(sp, { icon: c.icons }));
     add(grid, btns.map((b) => b.el));
@@ -229,6 +249,61 @@ W.buttons = {
       empty.hidden = shown; grid.hidden = !shown;
       if (!shown) setText(empty, !S.actions ? (S.actionsError ? "Buttons are off. Set Game Telemetry Actions to Yes in the game options." : "Waiting for the game's buttons…") : specs.length ? "The game offers none of these here." : "No buttons yet. Add some in Customise on the PC.");
       if (specs.some((s) => /^v_weapon/.test(s.a))) { const w = f && f.weapons; const l = (w && w.weapons) || []; setText(sub, w ? `${w.preset_name || ""} · ${l.filter((x) => x.ready_to_fire).length}/${l.length} ready` : ""); }
+    };
+  },
+};
+
+// ================================================================ emotes
+// All 34 emotes in five groups. "tabs" shows one group at a time with tabs on top; "all" shows every emote;
+// a group name pins that group, so several small emote widgets can sit on one page.
+const EMOTE_SHOW = ["tabs", "all", ...EMOTE_GROUPS.map(([g]) => g)];
+const EMOTE_SHOW_LABELS = ["Groups as tabs", "All emotes", ...EMOTE_GROUPS.map(([, n]) => "Only " + n)];
+W.emotes = {
+  name: "Emotes", about: "Emotes in groups: greet, reply, celebrate, taunt, mood", w: 6, h: 5,
+  opts: [
+    { k: "show", label: "Show", type: "select", options: EMOTE_SHOW, labels: EMOTE_SHOW_LABELS, def: "tabs" },
+    styleOpt,
+    { k: "cols", label: "Columns (fewer when the widget is thin)", type: "num", def: 4 },
+    { k: "icons", label: "Show icons", type: "bool", def: true },
+  ],
+  title: (c) => { const g = EMOTE_GROUPS.find(([k]) => k === c.show); return g ? "Emotes · " + g[1] : c.show === "all" ? "Emotes · all" : "Emotes"; },
+  zoomRef(c, wd, cw) {
+    const g = EMOTE_GROUPS.find(([k]) => k === c.show);
+    const n = g ? g[2].length : c.show === "all" ? 34 : 8;
+    return btnRef(btnStyle(wd, c), c.cols, n, cw, c.show === "tabs" ? 44 : 0);
+  },
+  make(body, c, card) {
+    const style = btnStyle(card._wd, c);
+    const groups = c.show === "tabs" || c.show === "all" ? EMOTE_GROUPS : EMOTE_GROUPS.filter(([k]) => k === c.show);
+    const key = "emoteTab:" + ((card._wd && card._wd.id) || "");
+    let cur = store.get(key, groups[0][0]);
+    if (!groups.some(([k]) => k === cur)) cur = groups[0][0];
+    const grid = btnGrid(style, c.cols);
+    const empty = h("div", { class: "empty" });
+    let btns = [];
+    const fill = () => {
+      const list = c.show === "tabs" ? groups.filter(([k]) => k === cur) : groups;
+      btns = list.flatMap(([, , l]) => l).map((e) => actionButton({ a: "emote_" + e }, { icon: c.icons }));
+      grid.replaceChildren(...btns.map((b) => b.el));
+      btns.forEach((b) => b.update(S.frame));
+    };
+    let tabs = null;
+    if (c.show === "tabs") {
+      tabs = h("div", { class: "etabs" });
+      const draw = () => tabs.replaceChildren(...groups.map(([k, n]) => {
+        const b = h("button", { type: "button", class: k === cur ? "on" : "" }, c.icons ? iconEl("emote_" + k, "cur") : null, h("span", { text: n }));
+        b.addEventListener("click", () => { cur = k; store.set(key, k); draw(); fill(); });
+        return b;
+      }));
+      draw();
+    }
+    fill();
+    add(body, tabs, grid, empty);
+    return (f) => {
+      btns.forEach((b) => b.update(f));
+      const shown = btns.some((b) => !b.el.hidden);
+      empty.hidden = shown; grid.hidden = !shown;
+      if (!shown) setText(empty, !S.actions ? (S.actionsError ? "Buttons are off. Set Game Telemetry Actions to Yes in the game options." : "Waiting for the game's buttons…") : "Emotes work on foot. The game offers none right now.");
     };
   },
 };
@@ -463,7 +538,7 @@ function powerButtons() {
 }
 
 W.components = {
-  pf: true,
+  pf: true, stack: 280,
   name: "Components & power", about: "Each weapon, system power, warnings, quantum, countermeasures", w: 6, h: 7,
   opts: [
     { k: "systems", label: "Show systems", type: "bool", def: true },

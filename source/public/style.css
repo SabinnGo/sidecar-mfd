@@ -359,3 +359,42 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
 .pchips { display:flex; gap:3px; flex:none; }
 .pchip { position:relative; width:20px; height:20px; border-radius:5px; border:1px solid rgba(255,255,255,.18); cursor:pointer; overflow:hidden; }
 .pchip input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+
+/* ================================================================ v2.5: button styles, emotes, compact cards, narrow stacking */
+/* Box: tile with the icon above the name. Line: a list, icon beside the name. Compact: small and tight. */
+.g.box { grid-auto-rows:minmax(60px, 1fr); }
+.g.line { grid-auto-rows:minmax(42px, 1fr); gap:6px; }
+.g.line .b { flex-direction:row; justify-content:flex-start; padding:4px 12px; gap:10px; border-radius:9px; }
+.g.line .b .l { text-align:left; font-size:16px; }
+.g.line .b .s { margin-left:auto; }
+.g.line .b::after { left:auto; right:10px; top:50%; bottom:auto; width:6px; height:6px; border-radius:50%; transform:translateY(-50%); }
+.g.line .b .ico { width:1.35em; height:1.35em; }
+.g.line .b.on .s, .g.line .b.alert .s { margin-right:12px; }
+.g.compact { grid-auto-rows:minmax(36px, 1fr); gap:5px; }
+.g.compact .b { border-radius:7px; }
+.g.compact .b .l { font-size:13px; }
+.ico-wrap { position:relative; display:inline-flex; flex:none; }
+.ico-wrap .ico-n { position:absolute; right:-.25em; bottom:-.2em; font-size:.8em; line-height:1; color:var(--text); font-weight:700; text-shadow:0 0 3px var(--bg), 0 0 3px var(--bg); }
+.b .ico-wrap .ico { width:1.7em; height:1.7em; } .g.line .b .ico-wrap .ico { width:1.35em; height:1.35em; } .g.small .b .ico-wrap { margin-right:6px; } .g.small .b .ico-wrap .ico { width:1.25em; height:1.25em; margin:0; }
+.etabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; flex:none; }
+.etabs button { display:flex; align-items:center; gap:6px; border:none; background:var(--p2); color:var(--dim); border-radius:999px; padding:6px 12px; font-size:13px; touch-action:manipulation; }
+.etabs button .ico { width:1.15em; height:1.15em; }
+.etabs button.on { background:var(--cyan); color:var(--on-accent); font-weight:600; }
+/* Compact card: tighter padding, smaller title. */
+.panel.wd.compact { padding:6px 8px; border-radius:10px; }
+.panel.wd.compact .h { margin-bottom:5px; font-size:10px; }
+.panel.wd.compact .etabs { gap:4px; margin-bottom:5px; } .panel.wd.compact .etabs button { padding:4px 9px; font-size:12px; }
+/* A thin widget puts its side-by-side parts one under the other. */
+.panel.wd .pb { container-type:inline-size; }
+@container (max-width: 300px) {
+  .pair { grid-template-columns:1fr; }
+  .trio { flex-direction:column; gap:6px; }
+  .bar { grid-template-columns:64px 1fr 42px; }
+  .pf .comp { grid-template-columns:1fr; }
+  .etabs button .ico + span { display:none; }
+  .etabs button { padding:6px 9px; }
+}
+@container (max-width: 200px) {
+  .sh { font-size:13px; }
+  .bar { grid-template-columns:1fr; gap:2px; }
+}

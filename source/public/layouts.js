@@ -162,7 +162,9 @@ function zoomCard(card) {
   if (!cw || !ch) return;
   let k = 1;
   if (!(wd.opts && wd.opts.scale === false)) {
-    const r = def.zoomRef ? def.zoomRef(cfgOf(wd), wd) : [refW(def.w * 2), refH(def.h * 2)];
+    const r = def.zoomRef ? def.zoomRef(cfgOf(wd), wd, cw) : [refW(def.w * 2), refH(def.h * 2)];
+    // Widgets whose parts can go one under the other keep their text size when made thin: the parts stack instead.
+    if (def.stack) r[0] = Math.min(r[0], Math.max(cw, def.stack));
     k = Math.max(0.55, Math.min(1.8, Math.min(cw / r[0], ch / r[1])));
   }
   const z = Math.round(k * textSize(wd) * 20) / 20;
@@ -192,7 +194,7 @@ function drawLayout(host, layout, opts = {}) {
     const sub = h("span", { class: "sub" });
     const body = h("div", { class: "pb" + (def.pf ? " pf" : "") });
     const zin = h("div", { class: "zin" }, h("div", { class: "h" }, h("span", { class: "ttl", text: widgetTitle(wd) }), sub), body);
-    const card = h("section", { class: "panel wd wd-" + wd.type + (opts.selected === wd.id ? " sel" : "") }, zin);
+    const card = h("section", { class: "panel wd wd-" + wd.type + (wd.opts && wd.opts.compact ? " compact" : "") + (opts.selected === wd.id ? " sel" : "") }, zin);
     card._zin = zin;
     if (narrow) card.style.minHeight = Math.max(90, wd.h * 44) + "px";
     else { card.style.gridColumn = `${wd.x + 1} / span ${wd.w}`; card.style.gridRow = `${wd.y + 1} / span ${wd.h}`; }

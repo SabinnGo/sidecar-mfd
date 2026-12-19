@@ -325,7 +325,10 @@ function customiseTab() {
 
   // ---------- left: widgets and game actions, in groups ----------
   const PRESETS = [
-    ["buttons", "Power buttons", "All, engines, weapons, shields", { actions: [{ a: "v_power_toggle" }, { a: "v_power_toggle_thrusters" }, { a: "v_power_toggle_weapons" }, { a: "v_power_toggle_shields" }], cols: 4, small: true }, "Power"],
+    ["buttons", "Power buttons", "All, engines, weapons, shields", { actions: [{ a: "v_power_toggle" }, { a: "v_power_toggle_thrusters" }, { a: "v_power_toggle_weapons" }, { a: "v_power_toggle_shields" }], cols: 4, style: "compact" }, "Power"],
+    ["buttons", "On-foot gear", "Helmet, visor wipe, flashlight", { actions: [{ a: "toggleEquipHelmet" }, { a: "visor_wipe" }, { a: "toggle_flashlight" }], cols: 3, style: "box" }, "On foot"],
+    ["buttons", "Remote turrets", "Enter remote turret 1, 2 or 3", { actions: [{ a: "v_enter_remote_turret_1" }, { a: "v_enter_remote_turret_2" }, { a: "v_enter_remote_turret_3" }], cols: 1, style: "line" }, "Remote turrets"],
+    ["emotes", "Emotes", "All 34 emotes in five groups, with tabs", { show: "tabs", style: "box" }, ""],
   ];
   const WGROUPS = [["Game info", ["defence", "ship", "qt", "op", "guns", "you", "vitals", "where", "contract", "status"]], ["Performance", ["client", "vram", "network", "server", "history", "components", "shard", "value"]]];
   function fold(name, count, kids) {
@@ -367,7 +370,7 @@ function customiseTab() {
     fill();
     palette.replaceChildren(
       h("div", { class: "h2", text: "Widgets" }),
-      fold("Buttons", null, () => h("div", {}, pal("Buttons", "Any game actions as touch buttons", (ev) => addWidget("buttons", { actions: [], cols: 4 }, "My buttons", ev)),
+      fold("Buttons & emotes", null, () => h("div", {}, pal("Buttons", "Any game actions as touch buttons", (ev) => addWidget("buttons", { actions: [], cols: 4 }, "My buttons", ev)),
         ...PRESETS.map(([type, label, about, opts, title]) => pal(label, about, (ev) => addWidget(type, clone(opts), title, ev))))),
       ...WGROUPS.map(([g, types]) => fold(g, types.length, () => h("div", {}, types.map((t) => pal(W[t].name, W[t].about, (ev) => addWidget(t, {}, "", ev)))))),
       h("div", { class: "h2", text: "Game actions" }),
@@ -433,6 +436,9 @@ function customiseTab() {
     sc.addEventListener("change", () => { wd.opts.scale = sc.checked ? undefined : false; redraw(); });
     out.push(h("label", { class: "f", text: "Title (blank = default)" }), title, h("label", { class: "f", text: `Size: columns (of ${COLS}) × rows` }), h("div", { class: "two" }, wIn, hIn),
       h("label", { class: "chk" }, sc, "Contents grow and shrink with the card"));
+    const cp = h("input", { type: "checkbox", checked: !!wd.opts.compact });
+    cp.addEventListener("change", () => { wd.opts.compact = cp.checked || undefined; redraw(); });
+    out.push(h("label", { class: "chk" }, cp, "Compact card (tighter, smaller title)"));
     const tv = h("span", { class: "muted", text: Math.round(textSize(wd) * 100) + "%" });
     const tr = h("input", { type: "range", min: 50, max: 250, step: 5, value: Math.round(textSize(wd) * 100) });
     tr.addEventListener("input", () => { tv.textContent = tr.value + "%"; setText(wd, +tr.value / 100); });
@@ -445,7 +451,7 @@ function customiseTab() {
       else if (o.type === "num") { const i = h("input", { type: "number", step: "any", value: c[o.k] }); i.addEventListener("change", () => { if (i.value !== "" && isFinite(+i.value)) set(+i.value); }); out.push(h("label", { class: "f", text: o.label }), i); }
       else if (o.type === "text") { const i = h("input", { type: "text", value: c[o.k] }); i.addEventListener("change", () => set(i.value.trim())); out.push(h("label", { class: "f", text: o.label }), i); }
       else if (o.type === "select") {
-        const i = h("select", {}, ...o.options.map((v) => h("option", { value: v, text: FIELDS[v] ? FIELDS[v].label : v, selected: String(v) === String(c[o.k]) })));
+        const i = h("select", {}, ...o.options.map((v, i) => h("option", { value: v, text: o.labels ? o.labels[i] : FIELDS[v] ? FIELDS[v].label : v, selected: String(v) === String(c[o.k]) })));
         i.addEventListener("change", () => set(typeof o.def === "number" ? +i.value : i.value));
         out.push(h("label", { class: "f", text: o.label }), i);
       } else if (o.type === "multi") {
@@ -508,6 +514,9 @@ function customiseTab() {
 
 // Groups for the game actions list in Customise.
 const ACTION_GROUPS = [
+  ["On foot", /^(toggleEquipHelmet|visor_wipe|toggle_flashlight|mobiglas|v_starmap|pc_pit_)/],
+  ["Emotes", /^emote_/],
+  ["Remote turrets", /^v_enter_remote_turret/],
   ["Flight", /^(@master|v_flightready|v_atc_request|v_toggle_landing_system|v_vtol|v_master_mode|v_autoland|v_eject|v_exit)/],
   ["Flight assists", /^v_ifcs_/],
   ["Quantum", /quantum|^v_qt/],

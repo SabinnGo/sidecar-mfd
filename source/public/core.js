@@ -92,8 +92,20 @@ const LABELS = {
   v_invoke_ping: "Ping", v_master_mode_set_scm: "SCM", v_master_mode_set_nav: "NAV", v_master_mode_set_stealth: "Stealth",
   v_transform_deploy: "Deploy", v_transform_retract: "Retract", v_flightready: "Flight ready", v_atc_request: "ATC",
   "@master": "Master mode",
+  toggleEquipHelmet: "Helmet", visor_wipe: "Visor wipe", toggle_flashlight: "Flashlight", mobiglas: "mobiGlas", v_starmap: "Star map",
+  pc_pit_inventory: "Inventory", v_enter_remote_turret_1: "Turret 1", v_enter_remote_turret_2: "Turret 2", v_enter_remote_turret_3: "Turret 3",
+  emote_atease: "At ease", emote_come: "Come here", emote_rude: "Rude", emote_blah: "Blah blah",
 };
-function actionLabel(name) { return LABELS[name] || name.replace(/^v_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); }
+// Emotes in five groups. Each group has an icon: icons/emote_<group>.svg.
+const EMOTE_GROUPS = [
+  ["greet", "Greet", ["wave", "greet", "salute", "bow", "attention", "atease", "come"]],
+  ["reply", "Reply", ["agree", "disagree", "wait", "point", "gasp", "failure"]],
+  ["celebrate", "Celebrate", ["cheer", "clap", "dance", "flex", "gloat", "laugh", "launch", "whistle"]],
+  ["taunt", "Taunt", ["taunt", "rude", "threaten", "chicken", "blah", "burp", "smell"]],
+  ["mood", "Mood", ["angry", "bored", "cry", "flirt", "sit", "sleep"]],
+];
+const EMOTE_GROUP_OF = new Map(EMOTE_GROUPS.flatMap(([g, , l]) => l.map((e) => ["emote_" + e, g])));
+function actionLabel(name) { return LABELS[name] || (/^emote_/.test(name) ? name.slice(6).replace(/^\w/, (c) => c.toUpperCase()) : null) || name.replace(/^v_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); }
 
 const onOff = (v, on = "on", off = "off") => (v == null ? {} : { cls: v ? "on" : "off", sub: v ? on : off });
 const avail = (a, invert = false) => {
@@ -180,7 +192,12 @@ function trigger(action, holdMs) {
 // One touch button. spec = { a: action, l?: label, c?: colour, w?: 2 }
 // opts.keepHidden shows buttons the game doesn't offer (used by the All actions tab).
 // Icons are white SVGs used as a mask, so they take the theme colour (or the text colour with class "cur").
-function actionIcon(a) { return a === "@master" ? "master_mode" : String(a).replace(/^v_/, ""); }
+function actionIcon(a) {
+  if (a === "@master") return "master_mode";
+  if (/^v_enter_remote_turret_\d/.test(a)) return "enter_remote_turret";
+  if (/^emote_/.test(a)) return "emote_" + (EMOTE_GROUP_OF.get(a) || "mood");
+  return String(a).replace(/^v_/, "");
+}
 function iconEl(name, cls) {
   const url = "icons/" + encodeURIComponent(name) + ".svg";
   return h("span", { class: "ico" + (cls ? " " + cls : ""), "aria-hidden": "true", style: `-webkit-mask-image:url("${url}");mask-image:url("${url}")` });
@@ -188,7 +205,10 @@ function iconEl(name, cls) {
 function actionButton(spec, opts = {}) {
   const l = h("span", { class: "l" }), s = h("span", { class: "s" }), res = h("span", { class: "res" });
   // Icons: public/icons/<action>.svg. Until one is made, the server sends a placeholder square.
-  const ico = opts.icon ? iconEl(actionIcon(spec.a)) : null;
+  let ico = opts.icon ? iconEl(actionIcon(spec.a)) : null;
+  // Remote turrets share one icon, with the turret's number on it.
+  const tn = /^v_enter_remote_turret_(\d)/.exec(spec.a);
+  if (ico && tn) ico = h("span", { class: "ico-wrap" }, ico, h("b", { class: "ico-n", text: tn[1] }));
   const btn = h("button", { class: "b" + (ico ? " has-ico" : ""), type: "button" }, ico, l, s, res);
   if (spec.w === 2) btn.style.gridColumn = "span 2";
   if (spec.c) btn.style.setProperty("--accent", spec.c);
