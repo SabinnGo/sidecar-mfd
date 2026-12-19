@@ -60,7 +60,7 @@ A touch window shows Sidecar on a screen of the gaming PC (for example a small t
 
 ## Customise (on the PC)
 
-Open it with the small **✎** in the top-right corner. **⚙** next to it opens Settings.
+Open it with the small pencil icon in the top-right corner. The gear icon next to it opens Settings.
 
 * **Screens strip** (top): every screen that uses Sidecar, in its real proportions: this PC's browser, each touch window, and each linked phone or tablet. Click one to edit **its own pages**. **New screens** holds the pages a newly linked screen starts with.
 * **Pages** (tabs above the canvas): each screen has one page per state you're in: Combat, Quantum, Mining / salvage, Turret, On foot, Menu. Sidecar switches page by itself as you play. **＋ New page** adds your own page; set **Show when** to a state, or to *Only when I pick it* and it becomes a button in that screen's top bar. **Copy this page to…** sends the page to other screens.
@@ -71,9 +71,15 @@ Open it with the small **✎** in the top-right corner. **⚙** next to it opens
 
 Layouts from earlier versions are carried over: each screen starts with the pages it showed before.
 
-### Icons
+### Colours and icons
 
-`icons.txt` (in `source/public/icons/`) lists every icon the app will use, with its file name, an image prompt and search terms. Until the real icons are made, every button shows `placeholder.svg`.
+**Settings > Colours** (on the PC) colours the whole page on every screen: backgrounds, panels, lines, buttons, icons and highlights. Green, amber and red keep their meaning (on, caution, warning).
+
+* **Match my ship**: the colours follow the manufacturer of the ship you're in (Drake orange, MISC teal, Aegis red and so on). On foot they stay on the last ship you were in. Tap any manufacturer's colour to change it. These colours are a best guess, not official values.
+* **One colour**: one colour everywhere, whatever you fly.
+* Colours are kept in `sidecar-theme.json` next to `SidecarMFD.exe`.
+
+Icons are white SVGs in `source/public/icons/` and take the page colour. `icons.txt` lists every icon with its file name, an image prompt and search terms; an icon that doesn't exist shows `placeholder.svg`.
 
 ### Settings
 
@@ -118,7 +124,7 @@ You don't need these. The server inside accepts them when run from source (`node
 | `source/lib/game.js` | gRPC client: streaming, reconnects, passphrase errors, contract caching, actions |
 | `source/lib/proto.js` | Loads the schemas from the SDK's `crates/sc-telemetry-proto/proto` |
 | `source/lib/mock.js` | Fake game server for testing |
-| `source/public/` | The page (plain HTML/CSS/JS): `core.js` state and buttons, `widgets.js` widgets, `layouts.js` default layouts, `editor.js` Customise, `app.js` top bar, settings and connection |
+| `source/public/` | The page (plain HTML/CSS/JS): `core.js` state and buttons, `theme.js` colours, `icons/` icons, `widgets.js` widgets, `layouts.js` default layouts, `editor.js` Customise, `app.js` top bar, settings and connection |
 | `source/host/` | The Windows tray app and touch windows (C#) |
 | `source/build/build.js` | Makes `SidecarMFD.exe` (needs Node.js 22 and the .NET 8 SDK) |
 | `source/test/` | `smoke.js` (frames, modes, actions) and `link.js` (codes, tokens, screens, touch windows, layouts, performance history) |

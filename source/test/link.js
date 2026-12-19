@@ -149,6 +149,15 @@ const send = (b, m) => b.ws.send(JSON.stringify(m));
   send(pc, { t: "forget_device", id: req.id });
   const lf = await pc.wait("layout", (m) => m.layout && m.layout.screens && !m.layout.screens[req.id]);
   ok(!!lf, "forgetting a screen removes its pages");
+  // Colours: saved by the PC, sent to every screen, bad ones refused.
+  send(pc, { t: "save_theme", theme: { mode: "ship", color: "#39d0ff", makers: { drake: "#ff9f1c" } } });
+  const th = await panel.wait("theme", (m) => m.theme && m.theme.makers && m.theme.makers.drake === "#ff9f1c");
+  ok(th.theme.mode === "ship", "colours sent to the touch window");
+  ok(JSON.parse(fs.readFileSync(path.join(dataDir, "sidecar-theme.json"), "utf8")).makers.drake === "#ff9f1c", "colours saved in the data folder");
+  send(pc, { t: "save_theme", theme: { mode: "fixed", color: "red" } });
+  ok(!!(await pc.wait("notice", (m) => /colours/.test(m.text))), "bad colours refused");
+  const ok2 = await fetch(local + "/icons/lights.svg").then((r) => r.text());
+  ok(/stroke="#ffffff"/.test(ok2) && !/script/i.test(ok2), "icons are built in and plain white");
   const ic = await fetch(local + "/icons/not_made_yet.svg");
   ok(ic.status === 200 && /svg/.test(ic.headers.get("content-type") || "") && /<svg/.test(await ic.text()), "missing icons show the placeholder");
   ok(fs.existsSync(path.join(dataDir, "sidecar-layout.json")) && fs.existsSync(path.join(dataDir, "sidecar-devices.json")), "layouts and devices saved in the data folder");

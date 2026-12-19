@@ -143,7 +143,7 @@ function settingsTab() {
   const about = panel("About");
   about.body.append(h("div", { class: "muted lh", text: "Sidecar MFD reads telemetry from your own game through the app on your PC and keeps it on your home network. It sends a game action only when you press a button. Unofficial fan tool, not made or endorsed by Cloud Imperium Games." }));
   const pcOnly = S.local && !PANEL_ID;
-  return { el: h("div", { class: "scr scroll" }, pcOnly ? push(linkPanel()) : null, h("div", { class: "cols" }, conn.el, pcOnly ? push(updatePanel()) : null, prefs.el, dp.el, about.el)), parts };
+  return { el: h("div", { class: "scr scroll" }, pcOnly ? push(linkPanel()) : null, h("div", { class: "cols" }, conn.el, pcOnly ? push(coloursPanel()) : null, pcOnly ? push(updatePanel()) : null, prefs.el, dp.el, about.el)), parts };
 }
 
 // Shown on the PC: the 4-digit code that links a phone or tablet, and the touch window button.
@@ -172,6 +172,46 @@ function linkPanel() {
   return { el: p.el, update() { const k = [S.linkCode, S.linkLocked, S.host, (S.linkUrls || []).join()].join("|"); if (k !== seen) { seen = k; draw(); } } };
 }
 // Shown on the PC: this version, a newer one on GitHub, and the buttons to update or go back.
+// Settings > Colours (PC only): match the ship's manufacturer, or one colour. Applies to every screen.
+function coloursPanel() {
+  const p = panel("Colours");
+  const box = h("div");
+  p.body.append(box);
+  let seen = null;
+  const save = (t) => send({ t: "save_theme", theme: t });
+  const cur = () => { const t = themeOf(); return { mode: t.mode, color: t.color, makers: { ...(t.makers || {}) } }; };
+  const picker = (value, onPick) => {
+    const i = h("input", { type: "color", value, class: "cpick" });
+    i.addEventListener("change", () => onPick(i.value));
+    return i;
+  };
+  const draw = () => {
+    const t = themeOf(), now = themeNow();
+    const seg = h("div", { class: "seg mt" },
+      h("button", { class: t.mode === "ship" ? "on" : "", text: "Match my ship", onclick: () => { const c = cur(); c.mode = "ship"; save(c); } }),
+      h("button", { class: t.mode === "fixed" ? "on" : "", text: "One colour", onclick: () => { const c = cur(); c.mode = "fixed"; save(c); } }));
+    const v = get(S.frame, "vehicle.state");
+    const why = t.mode === "fixed" ? "The same colour everywhere, whatever you fly."
+      : now.maker && !now.last ? `Now: ${now.maker.name}${v && v.name ? " (" + v.name + ")" : ""}.` : now.maker ? `Now: ${now.maker.name}, the last ship you were in.` : "Now: no ship yet, so the Other colour.";
+    const parts = [h("div", { class: "muted lh", text: "Colours the whole page on every screen: backgrounds, panels, buttons, icons and highlights. Green, amber and red keep meaning on, caution and warning." }), seg,
+      h("div", { class: "muted lh mt", text: why })];
+    if (t.mode === "fixed") {
+      parts.push(h("label", { class: "crow mt" }, picker(t.color, (c) => { const x = cur(); x.color = c; save(x); }), h("span", { text: "Colour" }), h("span", { class: "muted", text: t.color })));
+      parts.push(h("div", { class: "swatches" }, ...MAKERS.map((m) => h("button", { class: "sw" + (makerColor(m.id) === t.color ? " on" : ""), title: m.name, style: { background: makerColor(m.id) }, onclick: () => { const x = cur(); x.color = makerColor(m.id); save(x); } }))));
+    } else {
+      parts.push(h("div", { class: "muted small mt", text: "Manufacturer colours (tap a colour to change it):" }));
+      for (const m of MAKERS) {
+        const changed = t.makers && t.makers[m.id] && t.makers[m.id] !== m.c;
+        parts.push(h("label", { class: "crow" + (now.maker === m || (!now.maker && m.id === "other") ? " now" : "") },
+          picker(makerColor(m.id), (c) => { const x = cur(); x.makers[m.id] = c; save(x); }),
+          h("span", { class: "grow", text: m.name }),
+          changed ? h("button", { class: "mini-btn", text: "Reset", onclick: (e) => { e.preventDefault(); const x = cur(); delete x.makers[m.id]; save(x); } }) : h("span", { class: "muted small", text: makerColor(m.id) })));
+      }
+    }
+    box.replaceChildren(...parts);
+  };
+  return { el: p.el, update() { const k = JSON.stringify(themeOf()) + themeNow().color; if (k !== seen) { seen = k; draw(); } } };
+}
 function updatePanel() {
   const p = panel("Updates");
   const box = h("div");
@@ -343,7 +383,8 @@ async function connect() {
       case "contracts": S.contracts = m.list || []; break;
       case "history": S.history = m.list || []; break;
       case "sample": S.history.push(m.s); if (S.history.length > 3600) S.history.splice(0, S.history.length - 3600); break;
-      case "frame": S.frame = m.f; watchFrame(m.f); break;
+      case "frame": S.frame = m.f; watchFrame(m.f); applyTheme(); break;
+      case "theme": S.theme = m.theme || null; applyTheme(); render(); break;
       case "you": S.me = m.device; render(); break;
       case "devices": S.devices = m.list; S.linkCode = m.code; S.linkLocked = m.lockedFor; S.linkUrls = m.urls; S.host = m.host; S.update = m.update || null; render(); break;
       case "notice": toast(m.text, m.kind || "", 6000); break;

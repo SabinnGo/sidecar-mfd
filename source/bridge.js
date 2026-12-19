@@ -126,6 +126,14 @@ async function main() {
   // The first version's button lists are kept so the page can carry them over.
   const LAYOUT_FILE = path.join(APP_DIR, "sidecar-layout.json");
   let layouts = readJson(LAYOUT_FILE);
+  // Colours: { mode: "ship" | "fixed", color: "#rrggbb", makers: { "<maker id>": "#rrggbb" } }.
+  const THEME_FILE = path.join(APP_DIR, "sidecar-theme.json");
+  let theme = readJson(THEME_FILE);
+  const HEX = /^#[0-9a-f]{6}$/i;
+  function validTheme(t) {
+    return !!t && typeof t === "object" && (t.mode === "ship" || t.mode === "fixed") && HEX.test(t.color || "") &&
+      (!t.makers || (typeof t.makers === "object" && Object.keys(t.makers).length <= 60 && Object.entries(t.makers).every(([k, v]) => /^[a-z0-9_]{1,30}$/.test(k) && HEX.test(v))));
+  }
 
   // History: one sample per second of the debug numbers, last hour kept.
   const HISTORY_MAX = 3600;
@@ -285,6 +293,7 @@ async function main() {
     send(ws, actionsMsg());
     send(ws, { t: "contracts", list: link.contractHistory });
     send(ws, { t: "layout", layout: layouts });
+    send(ws, { t: "theme", theme: validTheme(theme) ? theme : null });
     send(ws, { t: "history", list: history });
     if (ws.local) send(ws, devicesMsg());
     if (ws.deviceId) { const d = DB.devices[ws.deviceId]; d.lastSeen = Date.now(); saveDevices(); send(ws, { t: "you", device: publicDevice(d) }); sendDevices(); }
@@ -379,6 +388,11 @@ async function main() {
         if (id === "template") L.template = { pages: m.pages }; else L.screens[id] = { pages: m.pages };
         if (!validDoc(L)) return send(ws, { t: "layout_result", ok: false, message: "Layout is too big." });
         writeLayouts(ws, L);
+      } else if (m.t === "save_theme" && ws.local) {
+        if (!validTheme(m.theme)) return send(ws, { t: "notice", text: "Those colours aren't valid." });
+        theme = { mode: m.theme.mode, color: m.theme.color.toLowerCase(), makers: m.theme.makers || {} };
+        try { fs.mkdirSync(APP_DIR, { recursive: true }); fs.writeFileSync(THEME_FILE, JSON.stringify(theme, null, 1)); } catch { /* kept in memory */ }
+        broadcast({ t: "theme", theme });
       } else if (m.t === "clear_history" && ws.local) {
         history.length = 0; vramPeak = 0; lastHitch = null;
         broadcast({ t: "history", list: history });

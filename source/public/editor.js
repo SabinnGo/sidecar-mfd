@@ -353,7 +353,7 @@ function customiseTab() {
         const make = () => h("div", { class: "alist" }, list.map((n) => {
           const offered = n === "@master" || !S.actions || S.actionMap.has(n);
           const it = h("div", { class: "pi" + (offered ? "" : " off"), title: n },
-            h("img", { class: "ico", alt: "", draggable: "false", src: "icons/" + encodeURIComponent(n === "@master" ? "master_mode" : n.replace(/^v_/, "")) + ".svg" }),
+            iconEl(actionIcon(n)),
             h("span", { class: "grow", text: actionLabel(n) }), h("span", { class: "muted small", text: offered ? "+" : "not offered now" }));
           it.addEventListener("pointerdown", (e) => startPaletteDrag(e, actionLabel(n), (ev) => addAction(n, ev)));
           return it;

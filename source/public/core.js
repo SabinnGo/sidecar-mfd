@@ -178,10 +178,16 @@ function trigger(action, holdMs) {
 
 // One touch button. spec = { a: action, l?: label, c?: colour, w?: 2 }
 // opts.keepHidden shows buttons the game doesn't offer (used by the All actions tab).
+// Icons are white SVGs used as a mask, so they take the theme colour (or the text colour with class "cur").
+function actionIcon(a) { return a === "@master" ? "master_mode" : String(a).replace(/^v_/, ""); }
+function iconEl(name, cls) {
+  const url = "icons/" + encodeURIComponent(name) + ".svg";
+  return h("span", { class: "ico" + (cls ? " " + cls : ""), "aria-hidden": "true", style: `-webkit-mask-image:url("${url}");mask-image:url("${url}")` });
+}
 function actionButton(spec, opts = {}) {
   const l = h("span", { class: "l" }), s = h("span", { class: "s" }), res = h("span", { class: "res" });
   // Icons: public/icons/<action>.svg. Until one is made, the server sends a placeholder square.
-  const ico = opts.icon ? h("img", { class: "ico", alt: "", draggable: "false", src: "icons/" + encodeURIComponent(spec.a === "@master" ? "master_mode" : spec.a.replace(/^v_/, "")) + ".svg" }) : null;
+  const ico = opts.icon ? iconEl(actionIcon(spec.a)) : null;
   const btn = h("button", { class: "b" + (ico ? " has-ico" : ""), type: "button" }, ico, l, s, res);
   if (spec.w === 2) btn.style.gridColumn = "span 2";
   if (spec.c) btn.style.setProperty("--accent", spec.c);
@@ -282,7 +288,7 @@ function drawLine(c, pts, color, opts = {}) {
   const x = (t) => ((t - t0) / (t1 - t0)) * w;
   const y = (v) => pad + (1 - (v - lo) / (hi - lo)) * (H - 2 * pad);
   if (opts.guides) {
-    ctx.strokeStyle = "#16283a"; ctx.lineWidth = 1;
+    ctx.strokeStyle = (typeof THEME_GRID === "string" && THEME_GRID) || "#16283a"; ctx.lineWidth = 1;
     for (const g of [0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.moveTo(0, Math.round(H * g) + 0.5); ctx.lineTo(w, Math.round(H * g) + 0.5); ctx.stroke(); }
   }
   for (const th of opts.marks || []) {
