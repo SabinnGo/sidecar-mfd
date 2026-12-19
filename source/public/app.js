@@ -1,0 +1,403 @@
+// Sidecar MFD page, part 5: the top bar, tabs, linking with a 4-digit code, and the connection.
+"use strict";
+
+// ================================================================ building blocks for the tabs
+function panel(title, cls = "") {
+  const sub = h("span", { class: "sub" }), body = h("div", { class: "pb" });
+  const el = h("section", { class: "panel " + cls }, h("div", { class: "h" }, title, sub), body);
+  return { el, body, sub };
+}
+const rows = (l) => l.map(([k, v]) => `<div class="row"><span>${k}</span><b>${esc(v)}</b></div>`).join("");
+const webview = window.chrome && window.chrome.webview;
+let HOSTWIN = null; // state of this touch window, from SidecarMFD.exe
+function hostCmd(cmd) { if (webview) webview.postMessage({ cmd }); }
+
+// This screen's id: touch windows get theirs from the app, the PC browser makes one up once.
+function localId() {
+  if (PANEL_ID) return PANEL_ID;
+  let id = store.get("pcId", null);
+  if (!id || !/^pc-[\w-]{4,40}$/.test(id)) { id = "pc-" + uid() + uid(); store.set("pcId", id); }
+  return id;
+}
+
+// ================================================================ main tab: this screen's layout for the game mode
+function mainTab(screen) {
+  const L = savedLayouts();
+  const layout = layoutFor(L, S.me, screen);
+  const m = $("main");
+  const wrap = h("div", { class: "lay" });
+  const cs = getComputedStyle(m);
+  const w = m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), hh = m.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const r = drawLayout(wrap, layout, { width: w, height: hh, gap: w < 900 ? 8 : 12 });
+  if (!layout.widgets.length) wrap.append(h("div", { class: "empty", text: "This layout is empty. Add widgets in Customise on the PC." }));
+  return { el: wrap, parts: r.tiles.map((t) => ({ update: (f) => { try { t.upd(f); } catch (e) { console.error(e); } } })), key: layout.id };
+}
+
+// ================================================================ banners (only while something is wrong)
+function banners(f) {
+  const out = [];
+  if (!f) return out;
+  const a = get(f, "vehicle.state.annunciators") || {};
+  if (/MAJOR/.test(a.misl || "")) out.push(["▲ MISSILE INCOMING", "red"]);
+  if (/MAJOR/.test(a.hit || "")) out.push(["TAKING HITS", "red"]);
+  if (f.vehicle) {
+    const fuel = get(f, "vehicle.state.flight.instruments.hydrogen_fuel"), hull = get(f, "vehicle.state.health");
+    if (hull != null && hull < 0.3) out.push(["HULL CRITICAL", "red"]);
+    if (fuel != null && fuel < 0.15) out.push(["LOW HYDROGEN FUEL", "amb"]);
+  }
+  const v = get(f, "actor.vitals") || {};
+  if (ratio(v.health) != null && ratio(v.health) < 0.3) out.push(["LOW HEALTH", "red"]);
+  if (ratio(v.oxygen) != null && ratio(v.oxygen) < 0.25) out.push(["LOW OXYGEN", "red"]);
+  if (v.intoxication_level >= 3) out.push(["OVERDOSE", "red"]);
+  if (ratio(v.thirst) != null && ratio(v.thirst) < 0.15) out.push(["THIRSTY · DRINK SOON", "amb"]);
+  if (ratio(v.hunger) != null && ratio(v.hunger) < 0.15) out.push(["HUNGRY · EAT SOON", "amb"]);
+  return out.slice(0, 2);
+}
+
+// ================================================================ top bar
+function screenName(screen) {
+  if (screen === "station") return STATION_MODES[get(S.frame, "actor.state.operator_mode")] || "Station";
+  return SCREENS[screen];
+}
+function renderTop(screen, detected) {
+  const f = S.frame;
+  setText($("scr"), (S.tab === "main" ? screenName(screen) : { contract: "Contract", actions: "All actions", settings: "Settings", customise: "Customise" }[S.tab]).toUpperCase());
+  const lockBtn = $("lock");
+  lockBtn.hidden = S.tab !== "main";
+  setText(lockBtn, S.lock === "auto" ? "AUTO ▾" : "LOCKED ▾");
+  lockBtn.classList.toggle("locked", S.lock !== "auto");
+  const v = get(f, "vehicle.state"), st = get(f, "actor.state") || {};
+  setText($("ship"), v ? [v.name || v.class_name, st.seat_name].filter(Boolean).join(" · ") : st.player_name || "");
+  // Page switch for ship screens: follows the ship's mode, and any page can be tapped to lock it.
+  const seg = $("seg"), ids = ["combat", "quantum", "station"];
+  seg.hidden = !(S.tab === "main" && ids.includes(screen));
+  if (!seg.hidden) {
+    if (!seg.childElementCount) for (const id of ids) seg.append(h("button", { "data-s": id, onclick: () => setLock(S.lock === id ? "auto" : id) }));
+    for (const b of seg.children) {
+      setText(b, (b.dataset.s === "station" ? STATION_MODES[st.operator_mode] || "Mining" : SCREENS[b.dataset.s]).toUpperCase());
+      const c = (b.dataset.s === screen ? "on" : "") + (S.lock !== "auto" && b.dataset.s === detected ? " det" : "");
+      if (b.className !== c) b.className = c;
+    }
+  }
+  const pills = [];
+  if (S.mock) pills.push(["DEMO", "a"]);
+  if (S.me && S.me.name && (S.local || PANEL_ID)) pills.push([S.me.name, "d"]);
+  if (v && v.master_mode) pills.push([fmt.word(v.master_mode.mode, "VEHICLE_MASTER_MODE_") + (v.master_mode.spooled ? " · spooled" : " · spooling"), "i"]);
+  setHtml($("pills"), pills.map(([t, c]) => `<span class="pill ${c}">${esc(t)}</span>`).join(""));
+  setHtml($("banners"), (S.tab === "main" ? banners(f) : []).map(([t, c]) => `<div class="banner ${c}">${esc(t)}</div>`).join(""));
+}
+function setLock(v) { S.lock = v; store.set("lock", v); render(); }
+function openLockMenu() {
+  const o = $("overlay");
+  const close = () => o.classList.add("hidden");
+  o.replaceChildren(h("div", { class: "card" }, h("h1", { text: "Which screen?" }),
+    h("p", { text: "Auto follows what you're doing in the game. Pick one to keep it fixed." }),
+    h("div", { class: "menu" }, ["auto", ...MODES].map((id) =>
+      h("button", { class: "btn" + (S.lock === id ? " primary" : ""), text: id === "auto" ? "Auto" : MODE_NAMES[id], onclick: () => { close(); setLock(id); } }))),
+    h("button", { class: "btn", text: "Close", onclick: close })));
+  o.classList.remove("hidden");
+}
+
+// ================================================================ other tabs
+function contractTab() {
+  const p = panel("Tracked contract", "wide"), body = h("div");
+  p.body.append(body);
+  const hp = panel("Tracked since Sidecar MFD started", "wide"), lst = h("div", { class: "list" });
+  hp.body.append(lst);
+  const note = h("div", { class: "muted lh pad", text: "The game only shares the contract you are tracking. To see a contract here, set it as tracked in your mobiGlas." });
+  return { el: h("div", { class: "scr scroll" }, p.el, hp.el, note), parts: [{ update() {
+    const c = trackedDetails();
+    setHtml(body, !c ? `<div class="empty">No contract tracked right now.</div>` :
+      `<div class="place">${esc(c.title)}</div>${c.giver_name ? `<div class="muted">from ${esc(c.giver_name)}</div>` : ""}` +
+      (c.current_objective ? `<div class="obj">▸ ${esc(c.current_objective.text)}</div>` : "") +
+      rows([["Objectives", `${c.objectives_completed} of ${c.objectives_total} done`]].concat(c.ends_at_unix_ms ? [["Time left", fmt.duration((c.ends_at_unix_ms - Date.now()) / 1000)]] : [])));
+    setHtml(lst, S.contracts.length ? S.contracts.map((x) => `<div class="row"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.giver || "")}${x.objective ? " · " + esc(x.objective) : ""}</span></span><span class="muted">${x.done}/${x.total} · ${fmt.clock(x.last_seen)}</span></div>`).join("") : `<div class="empty">Nothing yet.</div>`);
+  } }] };
+}
+
+function actionsTab() {
+  const p = panel("Every action the game allows right now", "wide");
+  // Touch windows can't take typing, so they get no filter box.
+  const search = PANEL_ID ? null : h("input", { type: "search", placeholder: "Filter…" }), body = h("div");
+  p.body.append(h("div", { class: "toolbar" }, search, h("button", { class: "btn", text: "Refresh", onclick: () => send({ t: "refresh_actions" }) })), body);
+  let builtFor, q = "", btns = [];
+  const build = () => {
+    builtFor = S.actions; btns = [];
+    if (!S.actions) { body.replaceChildren(h("div", { class: "empty", text: S.actionsError ? "The game refused the list: " + S.actionsError + ". Set Game Telemetry Actions to Yes." : "Waiting for the game…" })); return; }
+    const groups = new Map();
+    for (const a of S.actions) {
+      if (q && !(a.action_name + " " + a.category + " " + actionLabel(a.action_name)).toLowerCase().includes(q)) continue;
+      if (!groups.has(a.category)) groups.set(a.category, []);
+      groups.get(a.category).push(a);
+    }
+    const out = [];
+    for (const [cat, l] of groups) {
+      const grid = h("div", { class: "g auto" });
+      for (const a of l) { const b = actionButton({ a: a.action_name }, { keepHidden: true }); btns.push(b); grid.append(b.el); }
+      out.push(h("div", { class: "cat" }, h("div", { class: "h", text: (cat || "other").replace(/_/g, " ") + ` (${l.length})` }), grid));
+    }
+    body.replaceChildren(...(out.length ? out : [h("div", { class: "empty", text: "Nothing matches." })]));
+  };
+  if (search) search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); build(); btns.forEach((b) => b.update(S.frame)); });
+  return { el: h("div", { class: "scr scroll" }, p.el), parts: [{ update(f) {
+    if (builtFor !== S.actions) build();
+    setText(p.sub, S.actions ? S.actions.length + " actions" : "");
+    btns.forEach((b) => b.update(f));
+  } }] };
+}
+
+function settingsTab() {
+  const parts = [];
+  const push = (x) => { parts.push(x); return x.el; };
+  const conn = panel("Connection"), crow = h("div", { class: "list" }), pass = h("div", { class: "mt" }), demo = demoButton();
+  add(conn.body, crow, pass, S.local && !PANEL_ID ? h("div", { class: "mt" }, demo.el) : null);
+  let passBuilt = null;
+  parts.push({ update() {
+    setHtml(crow, rows([["PC", S.wsOpen ? "Connected" : "Not reachable"], ["Game", statusText()], ["Game address", S.status.game || NO_DATA],
+      ["Buttons", S.actions ? S.actions.length + " actions offered" : S.actionsError ? "Off (" + S.actionsError + ")" : NO_DATA],
+      ["This screen", (S.me && S.me.name) || (PANEL_ID ? "Touch window" : S.local ? "The gaming PC" : "Linked over Wi-Fi")]]));
+    demo.upd();
+    const want = S.local && S.wsOpen && !PANEL_ID;
+    if (want !== passBuilt) { passBuilt = want; pass.replaceChildren(...(want ? [h("div", { class: "muted", text: "Game passphrase:" }), passphraseForm()] : [])); }
+  } });
+  const prefs = panel(PANEL_ID ? "This touch window" : "This device");
+  const toggle = (label, key) => { const b = h("button", { class: "btn wide" }); const upd = () => setText(b, label + ": " + (S[key] ? "On" : "Off")); b.addEventListener("click", () => { S[key] = !S[key]; store.set(key, S[key]); upd(); }); upd(); return b; };
+  const hostBtns = h("div", { class: "list" });
+  const drawHost = () => hostBtns.replaceChildren(...(PANEL_ID && webview ? [
+    h("button", { class: "btn wide", text: "Full screen: " + (HOSTWIN && HOSTWIN.fullscreen ? "On" : "Off"), onclick: () => hostCmd("fullscreen") }),
+    h("button", { class: "btn wide", text: "Always on top: " + (HOSTWIN && HOSTWIN.ontop ? "On" : "Off"), onclick: () => hostCmd("ontop") }),
+    h("button", { class: "btn wide", text: "Close this touch window", onclick: () => hostCmd("close") })] : []));
+  drawHost();
+  let hostSeen = HOSTWIN;
+  parts.push({ update() { if (hostSeen !== HOSTWIN) { hostSeen = HOSTWIN; drawHost(); } } });
+  prefs.body.append(h("div", { class: "list" }, toggle("Vibrate on press", "vibrate"), toggle("Pop-ups (deaths, contract updates)", "notices"),
+    PANEL_ID ? null : h("button", { class: "btn wide", text: "Full screen", onclick: fullScreen }),
+    S.local ? null : h("button", { class: "btn wide", text: "Unlink this device", onclick: () => { if (confirm("Unlink this device? You'll need a new code from the PC to link it again.")) { store.set("token", null); location.reload(); } } })), hostBtns);
+  const dp = panel("Game performance"), drows = h("div", { class: "list" });
+  dp.body.append(drows);
+  parts.push({ update(f) {
+    const d = get(f, "game.debug");
+    setHtml(drows, d ? rows([["FPS", fmt.num(d.fps, 0)], ["Ping", d.network ? fmt.num(d.network.ping_ms, 0) + " ms" : NO_DATA], ["Server FPS", d.server ? fmt.num(d.server.fps, 0) : NO_DATA], ["Shard", d.shard_name || d.shard_id || NO_DATA]])
+      : `<div class="muted">Turn on Game Telemetry Debug Info in the game options to see FPS, ping and shard.</div>`);
+  } });
+  const about = panel("About");
+  about.body.append(h("div", { class: "muted lh", text: "Sidecar MFD reads telemetry from your own game through the app on your PC and keeps it on your home network. It sends a game action only when you press a button. Unofficial fan tool, not made or endorsed by Cloud Imperium Games." }));
+  return { el: h("div", { class: "scr scroll" }, S.local && !PANEL_ID ? push(linkPanel()) : null, h("div", { class: "cols" }, conn.el, prefs.el, dp.el, about.el)), parts };
+}
+
+// Shown on the PC: the 4-digit code that links a phone or tablet, and the touch window button.
+function linkPanel() {
+  const p = panel("Screens", "wide");
+  const box = h("div", { class: "link-box" });
+  p.body.append(box);
+  let seen = null;
+  const draw = () => {
+    const url = S.linkUrls && S.linkUrls[0];
+    box.replaceChildren(
+      h("div", { class: "link-step" },
+        h("div", { class: "h2", text: "Link a phone or tablet" }),
+        h("p", {}, "1. Put it on the same Wi-Fi as this PC and open ", url ? h("b", { class: "url", text: url }) : h("b", { text: "(no network found, connect this PC to your router)" }), " in its browser."),
+        h("p", { text: "2. Type this code:" }),
+        S.linkLocked ? h("div", { class: "muted", text: "Too many wrong codes. Try again in " + S.linkLocked + " s." }) : h("div", { class: "code big", text: S.linkCode || "····" }),
+        h("p", { class: "muted", text: "The code changes after each use and every 10 minutes. If the phone can't load the page, allow Sidecar MFD on Private networks in Windows Firewall." }),
+        S.linkUrls && S.linkUrls.length > 1 ? h("p", { class: "muted", text: "Other addresses: " + S.linkUrls.slice(1).join("  ") }) : null),
+      h("div", { class: "link-step" },
+        h("div", { class: "h2", text: "Touch screen on this PC" }),
+        h("p", { text: "A touch window shows Sidecar on a second screen of this PC without taking focus from the game. You can open as many as you like." }),
+        h("button", { class: "btn primary", text: "＋ Open a touch window", disabled: !S.host, onclick: () => send({ t: "open_window" }) }),
+        S.host ? null : h("p", { class: "muted", text: "Needs SidecarMFD.exe running on this PC." }),
+        h("p", { class: "muted", text: "Choose what each screen shows in Customise." })));
+  };
+  return { el: p.el, update() { const k = [S.linkCode, S.linkLocked, S.host, (S.linkUrls || []).join()].join("|"); if (k !== seen) { seen = k; draw(); } } };
+}
+function demoButton() {
+  const b = h("button", { class: "btn" });
+  const upd = () => setText(b, S.mock ? "Stop demo, use the real game" : "Try a demo (fake game)");
+  b.addEventListener("click", () => send({ t: "demo", on: !S.mock }));
+  upd();
+  return { el: b, upd };
+}
+function passphraseForm() {
+  const input = h("input", { type: "password", placeholder: "Paste passphrase", autocomplete: "off" }), msg = h("div", { class: "muted" });
+  const go = h("button", { class: "btn primary", text: "Connect", onclick: () => { send({ t: "set_passphrase", passphrase: input.value }); setText(msg, "Connecting…"); } });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") go.click(); });
+  S.onPassResult = (r) => setText(msg, r.ok ? "Connecting…" : r.message);
+  return h("div", { class: "toolbar" }, input, go, msg);
+}
+
+// ================================================================ notices
+const EVENT_TEXT = { GAME_EVENT_TYPE_ACTOR_DEAD: ["You died", "bad"], GAME_EVENT_TYPE_ACTOR_DOWNED: ["You are downed", "bad"], GAME_EVENT_TYPE_ACTOR_RESPAWN: ["Respawned", "good"] };
+const watch = { contract: undefined, done: null, objective: null, cs: null };
+function watchFrame(f) {
+  if (!S.notices || !f || !f.actor) return;
+  const c = trackedDetails(), id = c ? c.contract_id || c.title : null;
+  const shape = (x) => (x && x.current_objective ? x.current_objective.text.replace(/\d+/g, "#") : null);
+  if (watch.contract !== undefined && c && id !== watch.contract) toast("New contract tracked: " + c.title, "", 4000);
+  if (c && id === watch.contract) {
+    if (watch.done != null && c.objectives_completed > watch.done) toast("Objective complete (" + c.objectives_completed + "/" + c.objectives_total + ")", "good", 4000);
+    if (watch.objective !== null && shape(c) && shape(c) !== watch.objective) toast("New objective: " + c.current_objective.text, "warn", 5000);
+  }
+  if (c || watch.contract === undefined || !get(f, "actor.state.tracked_contract")) { watch.contract = id; watch.done = c ? c.objectives_completed : null; watch.objective = shape(c); }
+  const cs = get(f, "actor.state.crime_stat");
+  if (watch.cs != null && cs > watch.cs) toast("CrimeStat " + cs, "bad", 5000);
+  watch.cs = cs;
+}
+
+// ================================================================ render
+let current = { key: null, parts: [] };
+function render() {
+  const detected = detectScreen(S.frame);
+  const screen = S.lock === "auto" || detected === "standby" ? detected : S.lock;
+  renderTop(screen, detected);
+  if (S.tab === "customise" && (!S.local || PANEL_ID)) S.tab = "main";
+  for (const b of $("tabs").children) {
+    b.classList.toggle("on", b.dataset.tab === S.tab);
+    if (b.dataset.tab === "customise") b.hidden = !S.local || !!PANEL_ID;
+  }
+  document.body.classList.toggle("pc", S.local && !PANEL_ID);
+  document.body.classList.toggle("touchwin", !!PANEL_ID);
+  document.body.classList.toggle("editing", S.tab === "customise");
+  const m = $("main");
+  let key = S.tab;
+  if (S.tab === "main") {
+    const L = savedLayouts();
+    key = ["main", screen, layoutFor(L, S.me, screen).id, S.layoutRev, m.clientWidth, m.clientHeight, S.local].join(":");
+  }
+  if (key !== current.key) {
+    const obj = S.tab === "main" ? mainTab(screen) : S.tab === "contract" ? contractTab() : S.tab === "actions" ? actionsTab() : S.tab === "customise" ? customiseTab() : settingsTab();
+    current = { key, parts: obj.parts };
+    m.replaceChildren(obj.el);
+  }
+  current.parts.forEach((p) => p.update(S.frame));
+}
+
+// ================================================================ screen size (for the screens strip in Customise)
+let sentSize = "";
+function register(first) {
+  if (!S.wsOpen) return;
+  const m = $("main");
+  const w = Math.round(m.clientWidth), hh = Math.round(m.clientHeight);
+  const k = w + "x" + hh;
+  if (!first && k === sentSize) return;
+  sentSize = k;
+  send({ t: "register", id: S.local ? localId() : undefined, w, h: hh, first: !!first });
+}
+let resizeT = null;
+window.addEventListener("resize", () => { render(); clearTimeout(resizeT); resizeT = setTimeout(() => register(false), 400); });
+
+// ================================================================ linking a phone or tablet with a code
+function deviceName() {
+  const ua = navigator.userAgent;
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "iPad";
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android phone" : "Android tablet";
+  return "Tablet or phone";
+}
+function showLink(msg) {
+  const o = $("overlay");
+  const input = h("input", { class: "codein", type: "text", inputmode: "numeric", pattern: "[0-9]*", maxlength: 4, autocomplete: "one-time-code", placeholder: "····", "aria-label": "4-digit code" });
+  const name = h("input", { type: "text", value: store.get("deviceName", deviceName()), maxlength: 40, "aria-label": "Name for this screen" });
+  const note = h("div", { class: "muted", text: msg || "" });
+  let busy = false;
+  const go = async () => {
+    const code = input.value.replace(/\D/g, "");
+    if (code.length !== 4 || busy) return;
+    busy = true; setText(note, "Linking…");
+    try {
+      const r = await fetch("/api/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name: name.value }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.token) { store.set("token", j.token); store.set("deviceName", name.value); S.token = j.token; o.classList.add("hidden"); connect(); return; }
+      setText(note, j.message || "That code didn't work. Check the code on the PC and try again.");
+      input.value = ""; input.focus();
+    } catch { setText(note, "Can't reach the PC. Check this device is on the same Wi-Fi."); }
+    busy = false;
+  };
+  input.addEventListener("input", () => { input.value = input.value.replace(/\D/g, "").slice(0, 4); if (input.value.length === 4) go(); });
+  o.replaceChildren(h("div", { class: "card link-card" }, h("h1", { text: "Link this screen" }),
+    h("p", { text: "On the PC, open Sidecar MFD and look in Settings (or Customise) for the 4-digit code. Type it here:" }),
+    input, note,
+    h("label", { class: "f", text: "Name for this screen" }), name,
+    h("button", { class: "btn primary wide", text: "Link", onclick: go })));
+  o.classList.remove("hidden");
+  setTimeout(() => input.focus(), 50);
+}
+
+// ================================================================ connection
+function statusText() {
+  if (!S.wsOpen) return "PC offline";
+  return { connected: S.mock ? "Live (demo)" : "Live", connecting: "Connecting to game…", disconnected: "Game not connected", stale: "No data from game", needs_passphrase: "Passphrase needed", unauthenticated: "Passphrase rejected" }[S.status.state] || S.status.state;
+}
+function renderConn() {
+  const s = S.status.state;
+  $("dot").className = "dot " + (!S.wsOpen ? "bad" : s === "connected" ? "ok" : s === "connecting" || s === "stale" ? "warn" : "bad");
+  setText($("conn-text"), statusText());
+}
+async function checkToken() {
+  try { const r = await fetch("/api/check?token=" + encodeURIComponent(S.token || ""), { cache: "no-store" }); return r.status === 401 ? false : true; }
+  catch { return null; } // PC not reachable: keep trying
+}
+let retryMs = 1000;
+async function connect() {
+  const ok = await checkToken();
+  if (ok === false) { S.wsOpen = false; renderConn(); return showLink(S.token ? "This device was unlinked. Type a new code to link it again." : ""); }
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws${S.token ? "?token=" + encodeURIComponent(S.token) : ""}`);
+  S.ws = ws;
+  ws.onopen = () => { S.wsOpen = true; retryMs = 1000; renderConn(); render(); };
+  ws.onclose = () => {
+    if (S.ws !== ws) return;
+    S.wsOpen = false; S.frame = null; S.host = false; renderConn(); render();
+    setTimeout(connect, retryMs); retryMs = Math.min(8000, retryMs * 2);
+  };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    switch (m.t) {
+      case "hello": S.local = m.local; S.mock = m.mock; current.key = null; render(); register(true); break;
+      case "status": if (S.mock !== !!m.mock) { S.mock = !!m.mock; current.key = null; } S.status = m; if (m.state !== "connected") S.frame = null; renderConn(); render(); break;
+      case "actions": S.actions = m.actions; S.actionsError = m.error; S.actionMap = new Map((m.actions || []).map((a) => [a.action_name, a])); render(); break;
+      case "layout": S.layout = m.layout || null; S.layoutRev++; render(); break;
+      case "contracts": S.contracts = m.list || []; break;
+      case "history": S.history = m.list || []; break;
+      case "sample": S.history.push(m.s); if (S.history.length > 3600) S.history.splice(0, S.history.length - 3600); break;
+      case "frame": S.frame = m.f; watchFrame(m.f); break;
+      case "you": S.me = m.device; render(); break;
+      case "devices": S.devices = m.list; S.linkCode = m.code; S.linkLocked = m.lockedFor; S.linkUrls = m.urls; S.host = m.host; render(); break;
+      case "notice": toast(m.text, m.kind || "", 6000); break;
+      case "event": { const e = EVENT_TEXT[m.type]; if (e && S.notices) toast(e[0], e[1]); break; }
+      case "trigger_result": { const r = S.pending.get(m.id); if (r) { S.pending.delete(m.id); r(m); } break; }
+      case "passphrase_result": if (S.onPassResult) S.onPassResult(m); break;
+      case "layout_result": if (S.onLayoutResult) S.onLayoutResult(m); toast(m.ok ? "Saved. Every screen shows the new layouts now." : "Couldn't save the layout: " + m.message, m.ok ? "good" : "bad"); break;
+    }
+  };
+}
+function fullScreen() {
+  if (PANEL_ID && webview) return hostCmd("fullscreen");
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast("Full screen isn't available here. Add the page to your home screen instead."));
+  else toast("Full screen isn't available here. Add the page to your home screen instead.");
+}
+
+let lastSeq = null;
+function loop() {
+  const seq = S.frame && S.frame.header ? S.frame.header.sequence : null;
+  if (seq !== lastSeq) { lastSeq = seq; render(); }
+  requestAnimationFrame(loop);
+}
+setInterval(render, 1000); // timers keep moving when frames stop
+
+(function boot() {
+  S.token = store.get("token", null);
+  if (PANEL_ID) S.tab = "main";
+  for (const b of $("tabs").children) b.addEventListener("click", () => { S.tab = b.dataset.tab; render(); });
+  $("lock").addEventListener("click", openLockMenu);
+  $("scr").addEventListener("click", () => { if (S.tab === "main") openLockMenu(); });
+  $("fs").addEventListener("click", fullScreen);
+  if (webview) {
+    webview.addEventListener("message", (e) => { if (e.data && e.data.host) { HOSTWIN = e.data.host; render(); } });
+    hostCmd("hello");
+  }
+  const wake = async () => { try { if (navigator.wakeLock && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch { /* not allowed */ } };
+  document.addEventListener("visibilitychange", wake);
+  wake();
+  renderConn(); render(); connect();
+  requestAnimationFrame(loop);
+})();

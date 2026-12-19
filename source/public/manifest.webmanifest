@@ -1,0 +1,2 @@
+{ "name": "Sidecar MFD", "short_name": "Sidecar", "start_url": "./", "display": "standalone", "orientation": "any",
+  "background_color": "#05090d", "theme_color": "#05090d", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

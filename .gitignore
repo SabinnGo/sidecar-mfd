@@ -1,0 +1,9 @@
+source/node_modules/
+.sidecar-key
+.cache/
+source/dist/
+source/host/bin/
+source/host/obj/
+source/host/server.exe.gz
+source/sidecar-devices.json
+source/sidecar-layout.json

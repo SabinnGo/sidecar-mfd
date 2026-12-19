@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#05090d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Sidecar MFD</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <span class="dot" id="dot"></span>
+  <button class="scr-name" id="scr">SIDECAR</button>
+  <button class="lock" id="lock">AUTO ▾</button>
+  <span class="ship" id="ship"></span>
+  <div class="seg topseg" id="seg" hidden></div>
+  <span class="conn-text" id="conn-text"></span>
+  <div class="pills" id="pills"></div>
+  <button class="icon-btn" id="fs" title="Full screen" aria-label="Full screen">⛶</button>
+</header>
+<div id="banners"></div>
+<main id="main"></main>
+<nav class="tabs" id="tabs">
+  <button data-tab="main"><span class="ic">◉</span>MAIN</button>
+  <button data-tab="contract"><span class="ic">▤</span>CONTRACT</button>
+  <button data-tab="actions"><span class="ic">⊞</span>ALL ACTIONS</button>
+  <button data-tab="customise" hidden><span class="ic">✎</span>CUSTOMISE</button>
+  <button data-tab="settings"><span class="ic">⚙</span>SETTINGS</button>
+</nav>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="overlay hidden" id="overlay"></div>
+<script src="format.js"></script>
+<script src="core.js"></script>
+<script src="widgets.js"></script>
+<script src="layouts.js"></script>
+<script src="editor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

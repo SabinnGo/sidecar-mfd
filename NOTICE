@@ -1,0 +1,14 @@
+Sidecar MFD
+Copyright SabinnGo
+
+Sidecar MFD's own code is licensed under the GNU GPL v3 (see LICENSE).
+
+Sidecar MFD is an unofficial fan tool. It is independent and is not made,
+endorsed or supported by Roberts Space Industries or Cloud Imperium Games.
+
+SidecarMFD.exe includes the telemetry schemas (api.proto, types.proto) from the
+Star Citizen SDK (starcitizen-sdk-sc-5.0.4), converted to JSON and unchanged in
+content. Those schemas are Copyright Cloud Imperium Games and are licensed to
+you directly by RSI under the Star Citizen Developer Terms and Licence in
+LICENSES/LicenseRef-StarCitizen-Developer-Terms.txt, not under the GPL. They may
+be used only for free, non-commercial Star Citizen projects.

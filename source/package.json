@@ -1,0 +1,25 @@
+{
+  "name": "sidecar-mfd",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unofficial second-screen companion for Star Citizen game telemetry. Not made or endorsed by Cloud Imperium Games.",
+  "main": "bridge.js",
+  "scripts": {
+    "start": "node bridge.js",
+    "demo": "node bridge.js --mock",
+    "test": "node test/smoke.js && node test/link.js",
+    "build": "node build/build.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}
