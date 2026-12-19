@@ -135,7 +135,9 @@ function settingsTab() {
   drawHost();
   let hostSeen = HOSTWIN;
   parts.push({ update() { if (hostSeen !== HOSTWIN) { hostSeen = HOSTWIN; drawHost(); } } });
-  prefs.body.append(h("div", { class: "list" }, toggle("Vibrate on press", "vibrate"), toggle("Pop-ups (deaths, contract updates)", "notices"),
+  const awakeBtn = toggle("Keep the screen awake", "awake");
+  awakeBtn.addEventListener("click", () => { if (S.awake) wakeOn(); else wakeOff(); });
+  prefs.body.append(h("div", { class: "list" }, awakeBtn, toggle("Vibrate on press", "vibrate"), toggle("Pop-ups (deaths, contract updates)", "notices"),
     PANEL_ID ? null : h("button", { class: "btn wide", text: "Full screen", onclick: fullScreen }),
     S.local ? null : h("button", { class: "btn wide", text: "Unlink this device", onclick: () => { if (confirm("Unlink this device? You'll need a new code from the PC to link it again.")) { store.set("token", null); location.reload(); } } })), hostBtns);
   const dp = panel("Game performance"), drows = h("div", { class: "list" });
@@ -198,19 +200,21 @@ function coloursPanel() {
     const v = get(S.frame, "vehicle.state");
     const why = t.mode === "fixed" ? "The same colour everywhere, whatever you fly."
       : now.maker && !now.last ? `Now: ${now.maker.name}${v && v.name ? " (" + v.name + ")" : ""}.` : now.maker ? `Now: ${now.maker.name}, the last ship you were in.` : "Now: no ship yet, so the Other colour.";
-    const parts = [h("div", { class: "muted lh", text: "Colours the whole page on every screen: backgrounds, panels, buttons, icons and highlights. Green, amber and red keep meaning on, caution and warning." }), seg,
+    const parts = [h("div", { class: "muted lh", text: "Colours the whole page on every screen: backgrounds, panels, buttons, icons and highlights. Maker colours come from in-game cockpit screens where clear ones exist; they are approximate. Green, amber and red keep meaning on, caution and warning." }), seg,
       h("div", { class: "muted lh mt", text: why })];
     if (t.mode === "fixed") {
       parts.push(h("label", { class: "crow mt" }, picker(t.color, (c) => { const x = cur(); x.color = c; save(x); }), h("span", { text: "Colour" }), h("span", { class: "muted", text: t.color })));
       parts.push(h("div", { class: "swatches" }, ...MAKERS.map((m) => h("button", { class: "sw" + (makerColor(m.id) === t.color ? " on" : ""), title: m.name, style: { background: makerColor(m.id) }, onclick: () => { const x = cur(); x.color = makerColor(m.id); save(x); } }))));
     } else {
-      parts.push(h("div", { class: "muted small mt", text: "Manufacturer colours (tap a colour to change it):" }));
+      parts.push(h("div", { class: "muted small mt", text: "Each maker's colours: accent, second, background, panels, lines, text. Tap a colour to change it." }));
       for (const m of MAKERS) {
-        const changed = t.makers && t.makers[m.id] && t.makers[m.id] !== m.c;
-        parts.push(h("label", { class: "crow" + (now.maker === m || (!now.maker && m.id === "other") ? " now" : "") },
-          picker(makerColor(m.id), (c) => { const x = cur(); x.makers[m.id] = c; save(x); }),
-          h("span", { class: "grow", text: m.name }),
-          changed ? h("button", { class: "mini-btn", text: "Reset", onclick: (e) => { e.preventDefault(); const x = cur(); delete x.makers[m.id]; save(x); } }) : h("span", { class: "muted small", text: makerColor(m.id) })));
+        const pal = makerPalette(m.id), changed = !!(t.makers && t.makers[m.id]);
+        const isNow = now.maker === m || (!now.maker && m.id === "other");
+        parts.push(h("div", { class: "prow" + (isNow ? " now" : "") },
+          h("span", { class: "pname", text: m.name }),
+          h("span", { class: "pchips" }, ...PAL_KEYS.map((k) => h("label", { class: "pchip", title: PAL_NAMES[k] + " " + pal[k], style: { background: pal[k] } },
+            picker(pal[k], (c) => { const x = cur(); const o = x.makers[m.id]; x.makers[m.id] = { ...(typeof o === "string" ? { a: o } : o || {}), [k]: c }; save(x); })))),
+          changed ? h("button", { class: "mini-btn", text: "Reset", onclick: () => { const x = cur(); delete x.makers[m.id]; save(x); } }) : null));
       }
     }
     box.replaceChildren(...parts);
@@ -407,6 +411,34 @@ function fullScreen() {
   else toast("Full screen isn't available here. Add the page to your home screen instead.");
 }
 
+// Keep the screen awake while Sidecar is open. Phones and tablets open the page over plain http on
+// the home network, where the Wake Lock API isn't offered, so a tiny silent video loops instead
+// (it needs one tap first, like any media). Off on the PC itself unless you turn it on.
+let wakeLock = null, wakeVideo = null;
+async function wakeOn() {
+  if (!S.awake || document.visibilityState !== "visible") return;
+  if (navigator.wakeLock && window.isSecureContext) {
+    try { if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request("screen"); return; } catch { /* fall back to the video */ }
+  }
+  if (!wakeVideo) {
+    wakeVideo = h("video", { muted: true, loop: true, playsinline: true, "webkit-playsinline": true, "aria-hidden": "true",
+      style: "position:fixed;width:1px;height:1px;opacity:0.01;left:0;bottom:0;pointer-events:none" },
+      h("source", { src: "awake.webm", type: "video/webm" }), h("source", { src: "awake.mp4", type: "video/mp4" }));
+    wakeVideo.muted = true;
+    document.body.append(wakeVideo);
+  }
+  if (wakeVideo.paused) wakeVideo.play().catch(() => { /* waits for the next tap */ });
+}
+function wakeOff() {
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  if (wakeVideo) wakeVideo.pause();
+}
+function keepAwake() {
+  document.addEventListener("visibilitychange", wakeOn);
+  for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener(ev, wakeOn, { capture: true, passive: true });
+  wakeOn();
+}
+
 let lastSeq = null;
 function loop() {
   const seq = S.frame && S.frame.header ? S.frame.header.sequence : null;
@@ -427,9 +459,7 @@ setInterval(render, 1000); // timers keep moving when frames stop
     webview.addEventListener("message", (e) => { if (e.data && e.data.host) { HOSTWIN = e.data.host; render(); } });
     hostCmd("hello");
   }
-  const wake = async () => { try { if (navigator.wakeLock && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch { /* not allowed */ } };
-  document.addEventListener("visibilitychange", wake);
-  wake();
+  keepAwake();
   renderConn(); render(); connect();
   requestAnimationFrame(loop);
 })();

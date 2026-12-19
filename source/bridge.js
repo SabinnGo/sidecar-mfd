@@ -126,13 +126,15 @@ async function main() {
   // The first version's button lists are kept so the page can carry them over.
   const LAYOUT_FILE = path.join(APP_DIR, "sidecar-layout.json");
   let layouts = readJson(LAYOUT_FILE);
-  // Colours: { mode: "ship" | "fixed", color: "#rrggbb", makers: { "<maker id>": "#rrggbb" } }.
+  // Colours: { mode: "ship" | "fixed", color: "#rrggbb", makers: { "<maker id>": { a, a2, bg, panel, line, text: "#rrggbb" } } }.
   const THEME_FILE = path.join(APP_DIR, "sidecar-theme.json");
   let theme = readJson(THEME_FILE);
   const HEX = /^#[0-9a-f]{6}$/i;
+  const PAL_KEYS = ["a", "a2", "bg", "panel", "line", "text"];
   function validTheme(t) {
     return !!t && typeof t === "object" && (t.mode === "ship" || t.mode === "fixed") && HEX.test(t.color || "") &&
-      (!t.makers || (typeof t.makers === "object" && Object.keys(t.makers).length <= 60 && Object.entries(t.makers).every(([k, v]) => /^[a-z0-9_]{1,30}$/.test(k) && HEX.test(v))));
+      (!t.makers || (typeof t.makers === "object" && Object.keys(t.makers).length <= 60 && Object.entries(t.makers).every(([k, v]) => /^[a-z0-9_]{1,30}$/.test(k) &&
+        (typeof v === "string" ? HEX.test(v) : !!v && typeof v === "object" && Object.entries(v).every(([pk, pv]) => PAL_KEYS.includes(pk) && HEX.test(pv))))));
   }
 
   // History: one sample per second of the debug numbers, last hour kept.
@@ -203,7 +205,7 @@ async function main() {
 
   // ---------- HTTP ----------
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-    ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
+    ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon", ".mp4": "video/mp4", ".webm": "video/webm" };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
     const json = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); };

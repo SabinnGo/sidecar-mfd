@@ -16,6 +16,7 @@ const S = {
   tab: "main",
   lock: store.get("lock", "auto"),
   vibrate: store.get("vibrate", true),
+  awake: store.get("awake", !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)),
   notices: store.get("notices", true),
   token: null, reqId: 0, pending: new Map(),
   me: null, devices: null, linkCode: null, host: false,

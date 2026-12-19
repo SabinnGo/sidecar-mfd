@@ -75,7 +75,7 @@ Layouts from earlier versions are carried over: each screen starts with the page
 
 **Settings > Colours** (on the PC) colours the whole page on every screen: backgrounds, panels, lines, buttons, icons and highlights. Green, amber and red keep their meaning (on, caution, warning).
 
-* **Match my ship**: the colours follow the manufacturer of the ship you're in (Drake orange, MISC teal, Aegis red and so on). On foot they stay on the last ship you were in. Tap any manufacturer's colour to change it. These colours are a best guess, not official values.
+* **Match my ship**: the page takes the palette of the ship's manufacturer: accent, second accent, background, panels, lines and text. The colours were read from in-game cockpit screenshots where clear ones exist (Drake lime-yellow, Anvil green, Aegis cyan, MISC amber and so on); they are approximate, not official. On foot they stay on the last ship you were in. Tap any of a maker's six colours to change it.
 * **One colour**: one colour everywhere, whatever you fly.
 * Colours are kept in `sidecar-theme.json` next to `SidecarMFD.exe`.
 
@@ -83,7 +83,7 @@ Icons are white SVGs in `source/public/icons/` and take the page colour. `icons.
 
 ### Settings
 
-Linking code, touch windows, updates, connection, passphrase, demo, device options.
+Linking code, touch windows, colours, updates, connection, passphrase, demo, device options. **Keep the screen awake** (on by default on phones and tablets) stops a linked tablet from going to sleep while Sidecar is open; it starts after the first tap.
 
 ### About the buttons
 
