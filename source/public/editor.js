@@ -199,7 +199,7 @@ function customiseTab() {
       " · shows " + (pg.show === "manual" ? "only when picked" : "in " + MODE_NAMES[pg.show]),
       narrow ? " · this screen is narrow, so it shows these widgets stacked top to bottom" : "");
     stage.replaceChildren(note, frame);
-    const r = drawLayout(inner, pg, { width: ew - 16, height: eh - 16, editing: true, selected: E.selected, onPointer: startMove });
+    const r = drawLayout(inner, pg, { width: ew - 16, height: eh - 16, editing: true, selected: E.selected, onPointer: startMove, onText: (wd, d) => { setText(wd, textSize(wd) + d); drawProps(); } });
     tiles = r.tiles;
     const fullH = Math.max(eh, r.grid.offsetHeight + 16);
     inner.style.height = fullH + "px";
@@ -381,7 +381,7 @@ function customiseTab() {
     const parts = [];
     const wd = E.selected && findW(E.selected);
     if (wd) parts.push(...widgetProps(wd));
-    else parts.push(h("div", { class: "muted small", text: "Click a widget to change its title and settings. Drag its right edge, bottom edge or corner to resize it: its text and buttons grow and shrink with it." }));
+    else parts.push(h("div", { class: "muted small", text: "Click a widget to change its title and settings. Drag its right edge, bottom edge or corner to resize it: its text and buttons grow and shrink with it. Use A− / A+ on the card to change its text size." }));
     const name = h("input", { type: "text", value: pg.name, maxlength: 30 });
     name.addEventListener("change", () => { pg.name = name.value.trim() || pg.name; touch(); drawPages(); });
     const show = h("select", {}, ...[...MODES, "manual"].map((m) => h("option", { value: m, text: showName(m), selected: pg.show === m })));
@@ -413,6 +413,12 @@ function customiseTab() {
     } else parts.push(h("div", { class: "h2 mt2", text: "New screens" }), h("div", { class: "muted small", text: "A phone, tablet or touch window you add later starts with these pages. Screens you already have keep their own." }));
     props.replaceChildren(...parts);
   }
+  function setText(wd, v) {
+    wd.opts = wd.opts || {};
+    v = Math.round(Math.max(0.5, Math.min(2.5, v || 1)) * 20) / 20;
+    wd.opts.text = v === 1 ? undefined : v;
+    touch(); drawCanvas();
+  }
   function widgetProps(wd) {
     const def = W[wd.type], c = cfgOf(wd);
     wd.opts = wd.opts || {};
@@ -427,6 +433,12 @@ function customiseTab() {
     sc.addEventListener("change", () => { wd.opts.scale = sc.checked ? undefined : false; redraw(); });
     out.push(h("label", { class: "f", text: "Title (blank = default)" }), title, h("label", { class: "f", text: `Size: columns (of ${COLS}) × rows` }), h("div", { class: "two" }, wIn, hIn),
       h("label", { class: "chk" }, sc, "Contents grow and shrink with the card"));
+    const tv = h("span", { class: "muted", text: Math.round(textSize(wd) * 100) + "%" });
+    const tr = h("input", { type: "range", min: 50, max: 250, step: 5, value: Math.round(textSize(wd) * 100) });
+    tr.addEventListener("input", () => { tv.textContent = tr.value + "%"; setText(wd, +tr.value / 100); });
+    const treset = h("button", { type: "button", class: "mini-btn", text: "Reset" });
+    treset.addEventListener("click", () => { setText(wd, 1); drawProps(); });
+    out.push(h("label", { class: "f", text: "Text size (also A− / A+ on the card)" }), h("div", { class: "tzrow" }, tr, tv, treset));
     for (const o of def.opts) {
       const set = (v) => { wd.opts[o.k] = v; redraw(); };
       if (o.type === "bool") { const i = h("input", { type: "checkbox", checked: !!c[o.k] }); i.addEventListener("change", () => set(i.checked)); out.push(h("label", { class: "chk" }, i, o.label)); }

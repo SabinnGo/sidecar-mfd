@@ -151,6 +151,8 @@ const isNarrow = (w) => w > 0 && w < 600;
 // directions, less when smaller. A card made only wider or only taller gets more room, not bigger text.
 // Size of a card spanning n columns / rows on a 1600 × 900 screen (24 × 24 grid, 12 px gaps).
 const refW = (n) => 66 * n - 12, refH = (n) => 35 * n - 12;
+// Per-widget text size, set in Customise: 0.5 to 2.5 times, on top of the automatic scaling.
+function textSize(wd) { const t = wd && wd.opts && +wd.opts.text; return t > 0 ? Math.max(0.5, Math.min(2.5, t)) : 1; }
 function zoomCard(card) {
   const wd = card._wd, def = wd && W[wd.type];
   if (!def || !card._zin) return;
@@ -161,7 +163,7 @@ function zoomCard(card) {
     const r = def.zoomRef ? def.zoomRef(cfgOf(wd), wd) : [refW(def.w * 2), refH(def.h * 2)];
     k = Math.max(0.55, Math.min(1.8, Math.min(cw / r[0], ch / r[1])));
   }
-  const z = Math.round(k * 20) / 20;
+  const z = Math.round(k * textSize(wd) * 20) / 20;
   if (card._z !== z) { card._z = z; card._zin.style.zoom = z === 1 ? "" : String(z); }
 }
 
@@ -197,6 +199,12 @@ function drawLayout(host, layout, opts = {}) {
     try { upd = def.make(body, c, card, sub) || upd; } catch (e) { console.error(e); add(body, h("div", { class: "empty", text: "Widget error: " + e.message })); }
     if (opts.editing) {
       // Drag the right edge (wider), the bottom edge (taller) or the corner (both).
+      if (opts.selected === wd.id && opts.onText) {
+        // Text size buttons on the selected card: A− smaller, A+ bigger.
+        const pct = h("span", { class: "tz-v", text: Math.round(textSize(wd) * 100) + "%" });
+        const tb = (label, d, tip) => { const b = h("button", { type: "button", class: "tz-b", title: tip, text: label }); b.addEventListener("pointerdown", (e) => e.stopPropagation()); b.addEventListener("click", (e) => { e.stopPropagation(); opts.onText(wd, d); }); return b; };
+        card.append(h("div", { class: "tz" }, tb("A−", -0.1, "Smaller text"), pct, tb("A+", 0.1, "Bigger text")));
+      }
       card.append(h("div", { class: "hdl hr", "data-h": "r" }), h("div", { class: "hdl hb", "data-h": "b" }), h("div", { class: "handle", "data-h": "c" }));
       card.addEventListener("pointerdown", (e) => opts.onPointer && opts.onPointer(e, wd, card, e.target.dataset ? e.target.dataset.h || "" : ""));
     }
@@ -206,6 +214,7 @@ function drawLayout(host, layout, opts = {}) {
   if (host.firstChild && host.firstChild._ro) host.firstChild._ro.disconnect();
   host.replaceChildren(grid);
   // Contents grow and shrink with their card: text, numbers, bars and buttons, not just the box.
+  if (narrow) { for (const t of tiles) { const z = textSize(t.wd); if (z !== 1) t.card._zin.style.zoom = String(z); } }
   if (!narrow) {
     grid._ro = new ResizeObserver((entries) => { for (const e of entries) zoomCard(e.target); });
     for (const t of tiles) grid._ro.observe(t.card);

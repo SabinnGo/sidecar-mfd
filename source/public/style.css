@@ -330,3 +330,11 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
 .unsaved { color:var(--amber); font-size:14px; }
 .dirty { color:var(--amber); }
 .ed-side .h2:first-child { margin-top:2px; }
+
+/* Text size control on the selected card (Customise) */
+.tz { position:absolute; z-index:4; top:4px; right:6px; display:flex; align-items:center; gap:2px; background:rgba(4,12,20,.92); border:2px solid var(--cyan); border-radius:10px; padding:3px; }
+.tz-b { min-width:44px; height:38px; padding:0 8px; border:0; border-radius:6px; background:transparent; color:var(--cyan); font-size:20px; font-weight:700; cursor:pointer; }
+.tz-b:hover { background:rgba(95,212,255,.15); }
+.tz-v { min-width:54px; text-align:center; font-size:17px; color:var(--text, #cde); }
+.tzrow { display:flex; align-items:center; gap:8px; }
+.tzrow input[type=range] { flex:1; }
