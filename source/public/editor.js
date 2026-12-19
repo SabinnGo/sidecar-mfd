@@ -1,105 +1,131 @@
-// Sidecar MFD page, part 4: Customise (on the PC only). A strip of screens in their real
-// proportions, which layout each one shows in each game mode, and the grid editor.
+// Sidecar MFD page, part 4: Customise (on the PC only). Each screen (this PC's browser, touch
+// windows, phones and tablets) has its own pages: one per game mode, plus pages of its own.
+// Save changes only the screen you are editing.
 "use strict";
 
 function customiseTab() {
   const E = {
-    draft: clone(savedLayouts()),
-    profiles: {}, // device id -> profile, changed but not saved yet
-    target: store.get("editTarget", "default"),
-    mode: store.get("editMode", "combat"),
-    selected: null, dirty: false, actionQ: "",
+    target: store.get("editTarget2", "template"), // a screen id, or "template" for new screens
+    pageId: null,
+    drafts: {},   // screen id -> pages being edited, not saved yet
+    dirty: {},    // screen id -> true
+    selected: null, actionQ: "", open: store.get("editGroups", { Flight: true }),
   };
   const root = h("div", { class: "cust2" });
   const bar = h("div", { class: "toolbar" });
   const strip = h("div", { class: "strip" });
-  const modes = h("div", { class: "modes" });
+  const pagesBar = h("div", { class: "modes" });
   const palette = h("aside", { class: "ed-side" });
   const stage = h("div", { class: "stage" });
   const props = h("aside", { class: "ed-side right" });
-  add(root, bar, strip, h("div", { class: "cust2-cols" }, palette, h("div", { class: "stage-wrap" }, modes, stage), props));
+  add(root, bar, strip, pagesBar, h("div", { class: "cust2-cols" }, palette, h("div", { class: "stage-wrap" }, stage), props));
   let tiles = [], canvasInfo = null;
 
-  // ---------- helpers ----------
+  // ---------- screens and their pages ----------
   const devices = () => (S.devices || []).slice().sort((a, b) => (a.kind === "pc" ? 0 : a.kind === "touch" ? 1 : 2) - (b.kind === "pc" ? 0 : b.kind === "touch" ? 1 : 2) || a.name.localeCompare(b.name));
-  const targetDev = () => (E.target === "default" ? null : devices().find((d) => d.id === E.target) || null);
-  const profileOf = (d) => (d ? (d.id in E.profiles ? E.profiles[d.id] : d.profile) : null);
-  const devView = (d) => (d ? { ...d, profile: profileOf(d) } : null);
-  const curLayout = () => layoutFor(E.draft, devView(targetDev()), E.mode);
-  const sizeOf = (d) => (d && d.w > 100 && d.h > 100 ? { w: d.w, h: d.h, real: true } : { w: 1280, h: 720, real: false });
-  const touch = () => { E.dirty = true; drawBar(); };
-  const widgets = () => curLayout().widgets;
+  const doc = () => docV3(S.devices);
+  const devOf = (id) => devices().find((d) => d.id === id) || null;
+  const targetDev = () => (E.target === "template" ? null : devOf(E.target));
+  const nameOf = (id) => (id === "template" ? "New screens" : (devOf(id) || { name: "Screen" }).name);
+  // The saved pages of a screen (its own, or the template it starts from).
+  const savedPages = (id) => (id === "template" ? doc().template.pages : pagesOf(doc(), devOf(id) || { id }));
+  const pagesFor = (id) => E.drafts[id] || savedPages(id);
+  const pages = () => {
+    if (!E.drafts[E.target]) E.drafts[E.target] = completePages(clone(savedPages(E.target)));
+    return E.drafts[E.target];
+  };
+  const page = () => { const ps = pages(); return ps.find((p) => p.id === E.pageId) || ps.find((p) => p.show === store.get("editMode", "combat")) || ps[0]; };
+  const widgets = () => page().widgets;
   const findW = (id) => widgets().find((w) => w.id === id);
+  const sizeOf = (d) => (d && d.w > 100 && d.h > 100 ? { w: d.w, h: d.h, real: true } : { w: 1600, h: 840, real: false });
+  const touch = () => { E.dirty[E.target] = true; drawBar(); drawStrip(); };
+  const showName = (sh) => (sh === "manual" ? "Only when I pick it" : MODE_NAMES[sh]);
 
   // ---------- top toolbar ----------
   function drawBar() {
-    bar.replaceChildren(
-      h("span", { class: "muted", text: E.dirty ? "Unsaved changes" : "Changes are saved when you press Save." }),
+    const dirty = !!E.dirty[E.target], others = Object.keys(E.dirty).filter((k) => k !== E.target && E.dirty[k]);
+    bar.replaceChildren();
+    add(bar,
+      h("span", { class: dirty ? "unsaved" : "muted", text: dirty ? "Unsaved changes on " + nameOf(E.target) : "Editing " + nameOf(E.target) + ". Save changes only this screen." }),
+      others.length ? h("span", { class: "muted small", text: "Also unsaved: " + others.map(nameOf).join(", ") }) : null,
       h("span", { class: "grow" }),
-      h("button", { class: "btn", text: "Import", onclick: importLayouts }),
-      h("button", { class: "btn", text: "Export", onclick: exportLayouts }),
-      h("button", { class: "btn", text: "Reset to the original layouts", onclick: () => { if (!confirm("Replace every layout with the original Sidecar layouts? Your screens keep their names.")) return; E.draft = defaultLayouts(null); E.profiles = {}; for (const d of devices()) E.profiles[d.id] = null; E.selected = null; touch(); draw(); } }),
-      h("button", { class: "btn", text: "Discard changes", disabled: !E.dirty, onclick: () => { E.draft = clone(savedLayouts()); E.profiles = {}; E.selected = null; E.dirty = false; draw(); } }),
-      h("button", { class: "btn primary", text: "Save · send to every screen", onclick: save }));
+      h("button", { class: "btn", text: "Import", onclick: importDoc }),
+      h("button", { class: "btn", text: "Export", onclick: exportDoc }),
+      h("button", { class: "btn", text: "Start over", title: "Replace this screen's pages with the original Sidecar pages", onclick: startOver }),
+      h("button", { class: "btn", text: "Discard", disabled: !dirty, onclick: () => { delete E.drafts[E.target]; delete E.dirty[E.target]; E.selected = null; draw(); } }),
+      h("button", { class: "btn primary", text: "Save " + nameOf(E.target), disabled: !dirty, onclick: () => saveScreen(E.target) }));
   }
-  function save() {
+  function saveScreen(id, pagesToSave) {
     if (!S.wsOpen) return toast("Not connected to Sidecar MFD.", "warn");
-    // Screens get their new choices only once the layouts they point at are saved.
-    const profiles = E.profiles;
+    const ps = pagesToSave || E.drafts[id];
+    if (!ps) return;
+    if (isV3(S.layout)) send({ t: "save_screen", id, pages: ps });
+    else {
+      // First save in the new format: send the whole file, with every screen's current pages.
+      const d = clone(doc());
+      if (id === "template") d.template.pages = ps; else d.screens[id] = { pages: ps };
+      send({ t: "save_layout", layout: d });
+    }
     S.onLayoutResult = (r) => {
       S.onLayoutResult = null;
-      if (!r.ok) return;
-      for (const [id, p] of Object.entries(profiles)) send({ t: "set_device", id, profile: p });
-      if (E.profiles === profiles) { E.profiles = {}; E.dirty = false; drawBar(); }
+      if (!r.ok || pagesToSave) return;
+      if (E.drafts[id] === ps) { delete E.drafts[id]; delete E.dirty[id]; }
+      drawBar(); drawStrip();
     };
-    send({ t: "save_layout", layout: E.draft });
   }
-  function exportLayouts() {
-    const blob = new Blob([JSON.stringify(E.draft, null, 1)], { type: "application/json" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: "sidecar-layouts.json" });
+  function startOver() {
+    if (!confirm("Replace all of " + nameOf(E.target) + "'s pages with the original Sidecar pages? Nothing changes until you Save.")) return;
+    E.drafts[E.target] = pagesFromV2(defaultLayouts(null), null).map((p) => ({ ...p, id: uid() }));
+    E.selected = null; E.pageId = null; touch(); draw();
+  }
+  function exportDoc() {
+    const d = clone(doc());
+    for (const [id, ps] of Object.entries(E.drafts)) { if (id === "template") d.template.pages = ps; else d.screens[id] = { pages: ps }; }
+    const blob = new Blob([JSON.stringify(d, null, 1)], { type: "application/json" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: "sidecar-pages.json" });
     document.body.append(a); a.click(); a.remove();
   }
-  function importLayouts() {
+  function importDoc() {
     const i = h("input", { type: "file", accept: ".json,application/json" });
     i.addEventListener("change", async () => {
       try {
         const L = JSON.parse(await i.files[0].text());
-        if (!layoutsValid(L)) throw new Error("not a Sidecar layouts file");
-        for (const l of L.layouts) { l.id = uid(); l.name += " (imported)"; E.draft.layouts.push(l); }
-        touch(); draw(); toast("Imported " + L.layouts.length + " layout(s). Pick them per screen and mode, then Save.", "good");
+        let got;
+        if (isV3(L)) got = L.template.pages;
+        else if (layoutsValid(L)) got = pagesFromV2(L, null);
+        else throw new Error("not a Sidecar layouts file");
+        // Imported pages go onto the screen being edited, as pages you pick.
+        for (const p of clone(got)) { p.id = uid(); p.name += " (imported)"; p.show = "manual"; pages().push(p); }
+        touch(); draw(); toast("Imported " + got.length + " page(s) onto " + nameOf(E.target) + ". Set when each shows, then Save.", "good");
       } catch (e) { toast("Couldn't import: " + e.message, "bad"); }
     });
     i.click();
   }
 
   // ---------- screens strip ----------
-  function mini(d, layout) {
+  function mini(d, pg) {
     const sz = sizeOf(d);
     const H = 84, Wd = Math.max(40, Math.min(190, (H * sz.w) / sz.h));
     const box = h("div", { class: "mini", style: `width:${Wd}px;height:${H}px` });
-    const rows = Math.max(layout.rows || 12, ...layout.widgets.map((w) => w.y + w.h));
+    const rows = Math.max(pg.rows || 24, ...pg.widgets.map((w) => w.y + w.h));
     if (isNarrow(sz.w)) {
-      // Phones stack the widgets.
       let y = 3;
-      for (const w of [...layout.widgets].sort((a, b) => a.y - b.y || a.x - b.x)) { const hh = Math.max(6, w.h * 3); if (y + hh > H) break; box.append(h("i", { style: `left:3px;right:3px;top:${y}px;height:${hh}px` })); y += hh + 2; }
-    } else {
-      for (const w of layout.widgets) box.append(h("i", { style: `left:${(w.x / COLS) * 100}%;top:${(w.y / rows) * 100}%;width:${(w.w / COLS) * 100}%;height:${(w.h / rows) * 100}%` }));
-    }
+      for (const w of [...pg.widgets].sort((a, b) => a.y - b.y || a.x - b.x)) { const hh = Math.max(6, w.h * 1.5); if (y + hh > H) break; box.append(h("i", { style: `left:3px;right:3px;top:${y}px;height:${hh}px` })); y += hh + 2; }
+    } else for (const w of pg.widgets) box.append(h("i", { style: `left:${(w.x / COLS) * 100}%;top:${(w.y / rows) * 100}%;width:${(w.w / COLS) * 100}%;height:${(w.h / rows) * 100}%` }));
     return box;
   }
   function drawStrip() {
+    const mode = page().show === "manual" ? "combat" : page().show;
+    const item = (id, d, label, sub, online) => h("div", { class: "scr-item" + (E.target === id ? " on" : "") + (online === false ? " offline" : ""), onclick: () => pick(id), title: online === false ? "Not connected right now" : "" },
+      mini(d, pageFor(pagesFor(id), mode)),
+      h("b", {}, online !== undefined ? h("span", { class: "odot" + (online ? " on" : "") }) : null, label, E.dirty[id] ? h("span", { class: "dirty", text: " •" }) : null),
+      h("small", { text: sub }));
     const items = [];
-    const defBox = h("div", { class: "scr-item" + (E.target === "default" ? " on" : ""), onclick: () => pick("default") },
-      mini(null, layoutFor(E.draft, null, E.mode)), h("b", { text: "Default" }), h("small", { text: "screens with no own choice" }));
-    items.push(defBox);
     for (const d of devices()) {
       const sz = sizeOf(d);
-      const lay = layoutFor(E.draft, devView(d), E.mode);
-      items.push(h("div", { class: "scr-item" + (E.target === d.id ? " on" : "") + (d.online ? "" : " offline"), onclick: () => pick(d.id), title: d.online ? "Connected" : "Not connected right now" },
-        mini(d, lay),
-        h("b", {}, h("span", { class: "odot" + (d.online ? " on" : "") }), d.name),
-        h("small", { text: (sz.real ? sz.w + " × " + sz.h : "size shows once it connects") + " · " + lay.name })));
+      items.push(item(d.id, d, d.name, (sz.real ? sz.w + " × " + sz.h : "size shows once it connects") + (doc().screens[d.id] || E.drafts[d.id] ? "" : " · new-screen pages"), d.online));
     }
+    items.push(item("template", null, "New screens", "what a newly linked screen starts with"));
     items.push(h("div", { class: "scr-add", onclick: () => { if (!S.host) return toast("Touch windows need SidecarMFD.exe running on this PC.", "warn"); send({ t: "open_window" }); } },
       h("b", { class: "plus", text: "＋" }), h("span", { text: "Open a touch window" }), S.host ? null : h("small", { class: "muted", text: "needs SidecarMFD.exe" })));
     items.push(h("div", { class: "scr-add linkc" }, h("span", { text: "Link a phone or tablet" }),
@@ -107,60 +133,82 @@ function customiseTab() {
       h("small", { class: "muted", text: S.linkUrls && S.linkUrls[0] ? "open " + S.linkUrls[0].replace("http://", "") : "same Wi-Fi as this PC" })));
     strip.replaceChildren(...items);
   }
-  function pick(id) { E.target = id; store.set("editTarget", id); E.selected = null; draw(); }
+  function pick(id) { E.target = id; store.set("editTarget2", id); E.selected = null; E.pageId = null; draw(); }
 
-  // ---------- mode chips ----------
-  function drawModes() {
-    const d = targetDev();
-    const opts = (m) => {
-      const dflt = layoutFor(E.draft, null, m);
-      const own = d ? (profileOf(d) || {})[m] : E.draft.profile[m];
-      const sel = h("select", { class: "msel", title: "Layout shown in " + MODE_NAMES[m] });
-      if (d) sel.append(h("option", { value: "", text: "Default (" + dflt.name + ")", selected: !own }));
-      for (const l of E.draft.layouts) sel.append(h("option", { value: l.id, text: l.name, selected: own === l.id || (!d && !own && l.id === dflt.id) }));
-      sel.addEventListener("click", (e) => e.stopPropagation());
-      sel.addEventListener("change", () => {
-        if (d) { const p = { ...(profileOf(d) || {}) }; if (sel.value) p[m] = sel.value; else delete p[m]; E.profiles[d.id] = Object.keys(p).length ? p : null; }
-        else E.draft.profile[m] = sel.value;
-        E.mode = m; store.set("editMode", m); E.selected = null; touch(); draw();
-      });
-      return sel;
-    };
-    modes.replaceChildren(h("span", { class: "muted small", text: (d ? d.name : "Default") + " shows:" }),
-      ...MODES.map((m) => h("div", { class: "mchip" + (E.mode === m ? " on" : ""), onclick: () => { E.mode = m; store.set("editMode", m); E.selected = null; draw(); } },
-        h("span", { text: MODE_NAMES[m] }), opts(m))));
+  // ---------- page tabs ----------
+  function drawPages() {
+    const ps = pages(), cur = page();
+    const ordered = [...MODES.map((m) => ps.find((p) => p.show === m)).filter(Boolean), ...ps.filter((p) => p.show === "manual")];
+    pagesBar.replaceChildren(h("span", { class: "muted small", text: nameOf(E.target) + " pages:" }),
+      ...ordered.map((p) => h("button", { class: "pg" + (p === cur ? " on" : ""), onclick: () => { E.pageId = p.id; if (p.show !== "manual") store.set("editMode", p.show); E.selected = null; drawPages(); drawStrip(); drawCanvas(); drawProps(); } },
+        p.name, p.show === "manual" ? h("small", { text: "my page" }) : p.name !== MODE_NAMES[p.show] ? h("small", { text: MODE_NAMES[p.show] }) : null)),
+      h("button", { class: "pg add", text: "＋ New page", onclick: newPage }),
+      h("span", { class: "grow" }),
+      h("button", { class: "btn", text: "Copy this page to…", onclick: copyPageTo }));
+  }
+  function newPage() {
+    const n = pages().filter((p) => p.show === "manual").length + 1;
+    const name = (prompt("Name for the new page:", "My page " + n) || "").trim();
+    if (!name) return;
+    const p = { id: uid(), name: name.slice(0, 30), show: "manual", rows: 24, widgets: [] };
+    pages().push(p); E.pageId = p.id; E.selected = null; touch(); draw();
+  }
+  // Copy the page onto other screens, straight away (each of them is saved).
+  function copyPageTo() {
+    const src = page();
+    const o = $("overlay");
+    const close = () => o.classList.add("hidden");
+    const targets = [...devices().map((d) => d.id), "template"].filter((id) => id !== E.target);
+    const boxes = targets.map((id) => { const i = h("input", { type: "checkbox" }); return { id, i, el: h("label", { class: "chk" }, i, nameOf(id)) }; });
+    o.replaceChildren(h("div", { class: "card" }, h("h1", { text: "Copy “" + src.name + "” to…" }),
+      h("p", { text: src.show === "manual" ? "It's added to each screen as one of its own pages. They are saved straight away." : "It replaces each screen's " + MODE_NAMES[src.show] + " page. They are saved straight away." }),
+      targets.length ? h("div", {}, boxes.map((b) => b.el)) : h("p", { text: "There are no other screens yet." }),
+      h("div", { class: "toolbar" },
+        h("button", { class: "btn primary", text: "Copy", onclick: () => {
+          const chosen = boxes.filter((b) => b.i.checked).map((b) => b.id);
+          // One save at a time: each waits for the one before it.
+          const next = (i) => {
+            if (i >= chosen.length) { if (chosen.length) toast("Copied to " + chosen.map(nameOf).join(", ") + ".", "good"); return; }
+            const id = chosen[i];
+            const ps = completePages(clone(pagesFor(id)));
+            const c = clone(src); c.id = uid(); c.widgets.forEach((w) => (w.id = uid()));
+            const at = src.show === "manual" ? -1 : ps.findIndex((p) => p.show === src.show);
+            if (at >= 0) ps[at] = c; else ps.push(c);
+            if (E.drafts[id]) E.drafts[id] = ps;
+            saveScreen(id, ps);
+            const prev = S.onLayoutResult;
+            S.onLayoutResult = (r) => { if (prev) prev(r); if (r.ok) setTimeout(() => next(i + 1), 50); else toast("Couldn't copy to " + nameOf(id) + ": " + r.message, "bad"); };
+          };
+          close();
+          next(0);
+        } }),
+        h("button", { class: "btn", text: "Cancel", onclick: close }))));
+    o.classList.remove("hidden");
   }
 
   // ---------- canvas ----------
   function drawCanvas() {
-    const d = targetDev(), sz = sizeOf(d), layout = curLayout();
+    const d = targetDev(), sz = sizeOf(d), pg = page();
     const narrow = isNarrow(sz.w);
     const ew = narrow ? 1280 : sz.w, eh = narrow ? 720 : sz.h;
     const inner = h("div", { class: "canvas-inner", style: `width:${ew}px;height:${eh}px` });
     const frame = h("div", { class: "canvas-frame" }, inner);
     const note = h("div", { class: "muted small", style: "text-align:center" },
-      "Editing ", h("b", { text: layout.name }), " as it fits on ", h("b", { text: d ? d.name : "a 16:9 screen" }),
-      sz.real && !narrow ? ` (${sz.w} × ${sz.h})` : "",
-      narrow ? " · this screen is narrow, so it shows these widgets stacked top to bottom" : "",
-      usedBy(layout));
+      h("b", { text: pg.name }), " on ", h("b", { text: d ? d.name : "new screens" }),
+      sz.real && !narrow ? ` (${sz.w} × ${sz.h})` : !d ? " (shown at 1600 × 840)" : "",
+      " · shows " + (pg.show === "manual" ? "only when picked" : "in " + MODE_NAMES[pg.show]),
+      narrow ? " · this screen is narrow, so it shows these widgets stacked top to bottom" : "");
     stage.replaceChildren(note, frame);
-    const r = drawLayout(inner, layout, { width: ew, height: eh, editing: true, selected: E.selected, onPointer: startMove });
+    const r = drawLayout(inner, pg, { width: ew - 16, height: eh - 16, editing: true, selected: E.selected, onPointer: startMove });
     tiles = r.tiles;
-    // Widgets below the bottom of the screen still show, under a line, so they can be moved back up.
     const fullH = Math.max(eh, r.grid.offsetHeight + 16);
     inner.style.height = fullH + "px";
-    const used = Math.max(0, ...layout.widgets.map((w) => w.y + w.h));
-    if (!narrow && used > (layout.rows || 12)) { inner.append(h("div", { class: "screen-edge", style: `top:${8 + (layout.rows || 12) * (r.rowH + r.gap) - r.gap / 2}px`, text: "bottom of the screen · widgets below this need scrolling" })); }
+    const used = Math.max(0, ...pg.widgets.map((w) => w.y + w.h));
+    if (!narrow && used > (pg.rows || 24)) inner.append(h("div", { class: "screen-edge", style: `top:${8 + (pg.rows || 24) * (r.rowH + r.gap) - r.gap / 2}px`, text: "bottom of the screen · widgets below this need scrolling" }));
     canvasInfo = { inner, ew, eh: fullH, rowH: r.rowH, gap: r.gap, grid: r.grid };
-    if (!layout.widgets.length) r.grid.append(h("div", { class: "empty", style: "grid-column:1/-1;grid-row:1/span 3", text: "Drag a widget here from the left, or click one to add it." }));
+    if (!pg.widgets.length) r.grid.append(h("div", { class: "empty", style: "grid-column:1/-1;grid-row:1/span 4", text: "Drag a widget here from the left, or click one to add it." }));
     fitCanvas2();
     update();
-  }
-  function usedBy(layout) {
-    const names = [];
-    for (const m of MODES) if (layoutFor(E.draft, null, m).id === layout.id) names.push("Default · " + MODE_NAMES[m]);
-    for (const d of devices()) for (const m of MODES) { const p = profileOf(d); if (p && p[m] === layout.id) names.push(d.name + " · " + MODE_NAMES[m]); }
-    return names.length > 1 ? " · also used by: " + names.length + " screen modes" : "";
   }
   function fitCanvas2() {
     if (!canvasInfo) return;
@@ -175,12 +223,11 @@ function customiseTab() {
   const ro = new ResizeObserver(() => fitCanvas2());
   ro.observe(stage);
 
-  // Grid cell under a screen point.
   function cellAt(x, y) {
     const { grid, k, rowH, gap } = canvasInfo;
     const r = grid.getBoundingClientRect();
     const colW = (grid.offsetWidth - gap * (COLS - 1)) / COLS;
-    return { col: Math.floor(((x - r.left) / k + gap / 2) / (colW + gap)), row: Math.floor(((y - r.top) / k + gap / 2) / (rowH + gap)), r, colW };
+    return { col: Math.floor(((x - r.left) / k + gap / 2) / (colW + gap)), row: Math.floor(((y - r.top) / k + gap / 2) / (rowH + gap)) };
   }
   function ghostAt(x, y, w, hh) {
     const { grid, rowH, gap } = canvasInfo;
@@ -197,7 +244,8 @@ function customiseTab() {
     for (const o of ws.filter((w) => w !== moved).sort((a, b) => a.y - b.y || a.x - b.x)) { while (placed.some((p) => overlap(o, p))) o.y++; placed.push(o); }
     for (const w of [...ws].sort((a, b) => a.y - b.y || a.x - b.x)) while (w.y > 0 && !ws.some((o) => o !== w && overlap({ ...w, y: w.y - 1 }, o))) w.y--;
   }
-  function startMove(e, wd, card, resize) {
+  // how: "" = move, "r" = right edge, "b" = bottom edge, "c" = corner.
+  function startMove(e, wd, card, how) {
     if (e.button !== 0 || e.target.closest("select,input,button")) return;
     e.preventDefault();
     const start = cellAt(e.clientX, e.clientY);
@@ -210,8 +258,9 @@ function customiseTab() {
       moved = true;
       card.classList.add("dragging");
       const c = cellAt(ev.clientX, ev.clientY);
-      if (resize) {
-        wd.w = clamp(orig.w + c.col - start.col, 1, COLS - wd.x); wd.h = clamp(orig.h + c.row - start.row, 1, 40);
+      if (how) {
+        if (how !== "b") wd.w = clamp(orig.w + c.col - start.col, 1, COLS - wd.x);
+        if (how !== "r") wd.h = clamp(orig.h + c.row - start.row, 1, 80);
         card.style.gridColumn = `${wd.x + 1} / span ${wd.w}`; card.style.gridRow = `${wd.y + 1} / span ${wd.h}`;
       } else {
         wd.x = clamp(orig.x + c.col - start.col, 0, COLS - wd.w); wd.y = Math.max(0, orig.y + c.row - start.row);
@@ -223,16 +272,15 @@ function customiseTab() {
       card.removeEventListener("pointermove", onMove); card.removeEventListener("pointerup", onUp); card.removeEventListener("pointercancel", onUp);
       if (moved) { settle(wd); touch(); }
       E.selected = wd.id;
-      drawCanvas(); drawProps();
+      drawCanvas(); drawProps(); drawStrip();
     };
     card.addEventListener("pointermove", onMove); card.addEventListener("pointerup", onUp); card.addEventListener("pointercancel", onUp);
   }
   function firstFree(w, hh) {
     const ws = widgets();
-    for (let y = 0; y < 200; y++) for (let x = 0; x + w <= COLS; x++) { const t = { x, y, w, h: hh }; if (!ws.some((o) => overlap(t, o))) return t; }
+    for (let y = 0; y < 400; y++) for (let x = 0; x + w <= COLS; x++) { const t = { x, y, w, h: hh }; if (!ws.some((o) => overlap(t, o))) return t; }
     return { x: 0, y: 0, w, h: hh };
   }
-  // Drag from the left: a widget onto the grid, or a game action onto a Buttons widget.
   function startPaletteDrag(e, label, onDrop) {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -254,11 +302,11 @@ function customiseTab() {
   }
   function inGrid(ev) { const r = canvasInfo.grid.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom + 200; }
   function addWidget(type, opts, title, ev) {
-    const def = W[type];
+    const def = W[type], dw = Math.min(COLS, def.w * 2), dh = def.h * 2;
     let pos;
-    if (ev) { if (!inGrid(ev)) return; const c = cellAt(ev.clientX, ev.clientY); pos = { x: clamp(c.col, 0, COLS - def.w), y: Math.max(0, c.row) }; }
-    else pos = firstFree(def.w, def.h);
-    const wd = wdg(type, pos.x, pos.y, def.w, def.h, opts, title);
+    if (ev) { if (!inGrid(ev)) return; const c = cellAt(ev.clientX, ev.clientY); pos = { x: clamp(c.col, 0, COLS - dw), y: Math.max(0, c.row) }; }
+    else pos = firstFree(dw, dh);
+    const wd = wdg(type, pos.x, pos.y, dw, dh, opts, title);
     widgets().push(wd);
     settle(wd);
     E.selected = wd.id;
@@ -275,103 +323,110 @@ function customiseTab() {
     touch(); drawCanvas(); drawProps();
   }
 
-  // ---------- left: widgets and game actions ----------
+  // ---------- left: widgets and game actions, in groups ----------
   const PRESETS = [
     ["buttons", "Power buttons", "All, engines, weapons, shields", { actions: [{ a: "v_power_toggle" }, { a: "v_power_toggle_thrusters" }, { a: "v_power_toggle_weapons" }, { a: "v_power_toggle_shields" }], cols: 4, small: true }, "Power"],
   ];
-  const GROUPS = [["Game info", ["defence", "ship", "qt", "op", "guns", "you", "vitals", "where", "contract", "status"]], ["Performance", ["client", "vram", "network", "server", "history", "components", "shard", "value"]]];
+  const WGROUPS = [["Game info", ["defence", "ship", "qt", "op", "guns", "you", "vitals", "where", "contract", "status"]], ["Performance", ["client", "vram", "network", "server", "history", "components", "shard", "value"]]];
+  function fold(name, count, kids) {
+    const open = !!E.open[name];
+    return h("div", { class: "grp" + (open ? " open" : "") },
+      h("button", { class: "grp-h", onclick: () => { E.open[name] = !open; store.set("editGroups", E.open); drawPalette(); } }, h("span", { text: name }), h("span", { class: "muted small", text: (count != null ? count + " " : "") + (open ? "▾" : "▸") })),
+      open ? kids() : null);
+  }
   function drawPalette() {
     const pal = (label, about, fn) => {
       const el = h("div", { class: "wpal" }, label, h("small", { text: about }));
-      el.addEventListener("pointerdown", (e) => startPaletteDrag(e, label, Object.assign((ev) => fn(ev), { preview: (ev) => { if (inGrid(ev)) { const c = cellAt(ev.clientX, ev.clientY); ghostAt(clamp(c.col, 0, 11), Math.max(0, c.row), 3, 3); } } })));
+      el.addEventListener("pointerdown", (e) => startPaletteDrag(e, label, Object.assign((ev) => fn(ev), { preview: (ev) => { if (inGrid(ev)) { const c = cellAt(ev.clientX, ev.clientY); ghostAt(clamp(c.col, 0, COLS - 6), Math.max(0, c.row), 6, 6); } } })));
       return el;
     };
     const search = h("input", { type: "search", placeholder: "Filter actions…", value: E.actionQ });
-    const list = h("div", { class: "alist" });
+    const groupsBox = h("div");
     const fill = () => {
       const q = E.actionQ.toLowerCase();
       const names = new Set(Object.keys(STATE).concat(["@master", "v_flightready", "v_atc_request"]));
       (S.actions || []).forEach((a) => names.add(a.action_name));
       const l = [...names].filter((n) => !q || (n + " " + actionLabel(n)).toLowerCase().includes(q)).sort((a, b) => actionLabel(a).localeCompare(actionLabel(b)));
-      list.replaceChildren(...l.map((n) => {
-        const offered = n === "@master" || !S.actions || S.actionMap.has(n);
-        const it = h("div", { class: "pi" + (offered ? "" : " off"), title: n }, h("span", { text: actionLabel(n) }), h("span", { class: "muted small", text: offered ? "+" : "not offered now" }));
-        it.addEventListener("pointerdown", (e) => startPaletteDrag(e, actionLabel(n), (ev) => addAction(n, ev)));
-        return it;
+      const by = new Map(ACTION_GROUPS.map(([g]) => [g, []]));
+      for (const n of l) by.get(actionGroup(n)).push(n);
+      groupsBox.replaceChildren(...[...by].filter(([, list]) => list.length).map(([g, list]) => {
+        const make = () => h("div", { class: "alist" }, list.map((n) => {
+          const offered = n === "@master" || !S.actions || S.actionMap.has(n);
+          const it = h("div", { class: "pi" + (offered ? "" : " off"), title: n },
+            h("img", { class: "ico", alt: "", draggable: "false", src: "icons/" + encodeURIComponent(n === "@master" ? "master_mode" : n.replace(/^v_/, "")) + ".svg" }),
+            h("span", { class: "grow", text: actionLabel(n) }), h("span", { class: "muted small", text: offered ? "+" : "not offered now" }));
+          it.addEventListener("pointerdown", (e) => startPaletteDrag(e, actionLabel(n), (ev) => addAction(n, ev)));
+          return it;
+        }));
+        // While filtering, every group with a match is open.
+        if (q) return h("div", { class: "grp open" }, h("div", { class: "grp-h" }, h("span", { text: g }), h("span", { class: "muted small", text: String(list.length) })), make());
+        return fold(g, list.length, make);
       }));
     };
     search.addEventListener("input", () => { E.actionQ = search.value; fill(); });
     fill();
     palette.replaceChildren(
       h("div", { class: "h2", text: "Widgets" }),
-      pal("Buttons", "Any game actions as touch buttons", (ev) => addWidget("buttons", { actions: [], cols: 4 }, "My buttons", ev)),
-      ...PRESETS.map(([type, label, about, opts, title]) => pal(label, about, (ev) => addWidget(type, clone(opts), title, ev))),
-      ...GROUPS.map(([g, types]) => [h("div", { class: "h2", text: g }), ...types.map((t) => pal(W[t].name, W[t].about, (ev) => addWidget(t, {}, "", ev)))]).flat(),
+      fold("Buttons", null, () => h("div", {}, pal("Buttons", "Any game actions as touch buttons", (ev) => addWidget("buttons", { actions: [], cols: 4 }, "My buttons", ev)),
+        ...PRESETS.map(([type, label, about, opts, title]) => pal(label, about, (ev) => addWidget(type, clone(opts), title, ev))))),
+      ...WGROUPS.map(([g, types]) => fold(g, types.length, () => h("div", {}, types.map((t) => pal(W[t].name, W[t].about, (ev) => addWidget(t, {}, "", ev)))))),
       h("div", { class: "h2", text: "Game actions" }),
       h("div", { class: "muted small", text: "Click to add to the selected Buttons widget, or drag onto any Buttons widget." }),
-      search, list);
+      search, groupsBox);
   }
 
-  // ---------- right: screen, layout and selected widget ----------
+  // ---------- right: the selected widget, the page, the screen ----------
   function drawProps() {
-    const d = targetDev(), L = curLayout();
+    const d = targetDev(), pg = page(), ps = pages();
     const parts = [];
+    const wd = E.selected && findW(E.selected);
+    if (wd) parts.push(...widgetProps(wd));
+    else parts.push(h("div", { class: "muted small", text: "Click a widget to change its title and settings. Drag its right edge, bottom edge or corner to resize it: its text and buttons grow and shrink with it." }));
+    const name = h("input", { type: "text", value: pg.name, maxlength: 30 });
+    name.addEventListener("change", () => { pg.name = name.value.trim() || pg.name; touch(); drawPages(); });
+    const show = h("select", {}, ...[...MODES, "manual"].map((m) => h("option", { value: m, text: showName(m), selected: pg.show === m })));
+    show.addEventListener("change", () => {
+      const v = show.value;
+      // One page per game mode: the page that had this mode becomes one you pick.
+      if (v !== "manual") for (const p of ps) if (p !== pg && p.show === v) p.show = "manual";
+      pg.show = v; completePages(ps); touch(); drawPages(); drawStrip(); drawCanvas(); drawProps();
+    });
+    const rows = h("input", { type: "number", min: 8, max: 80, value: pg.rows || 24 });
+    rows.addEventListener("change", () => { pg.rows = clamp(+rows.value, 8, 80); touch(); drawCanvas(); });
+    parts.push(h("div", { class: "h2 mt2", text: "Page: " + pg.name }),
+      h("label", { class: "f", text: "Name" }), name,
+      h("label", { class: "f", text: "Show when" }), show,
+      h("label", { class: "f", text: "Rows that fit on the screen" }), rows,
+      h("div", { class: "toolbar mt" },
+        h("button", { class: "btn", text: "Duplicate page", onclick: () => { const c = clone(pg); c.id = uid(); c.name = pg.name + " copy"; c.show = "manual"; c.widgets.forEach((w) => (w.id = uid())); ps.push(c); E.pageId = c.id; touch(); draw(); } }),
+        pg.show === "manual"
+          ? h("button", { class: "btn danger", text: "Delete page", onclick: () => { if (!confirm("Delete the page “" + pg.name + "”?")) return; ps.splice(ps.indexOf(pg), 1); E.pageId = null; E.selected = null; touch(); draw(); } })
+          : h("button", { class: "btn danger", text: "Empty page", onclick: () => { if (!confirm("Remove every widget from “" + pg.name + "”?")) return; pg.widgets = []; E.selected = null; touch(); drawCanvas(); drawProps(); drawStrip(); } })));
     if (d) {
       const nm = h("input", { type: "text", value: d.name, maxlength: 40 });
       nm.addEventListener("change", () => send({ t: "set_device", id: d.id, name: nm.value }));
-      parts.push(h("div", { class: "h2", text: "Screen" }), h("label", { class: "f", text: "Name" }), nm,
+      parts.push(h("div", { class: "h2 mt2", text: "Screen" }), h("label", { class: "f", text: "Name" }), nm,
         h("div", { class: "muted small mt", text: d.w ? `${d.w} × ${d.h} · ${d.kind === "touch" ? "touch window" : d.kind === "pc" ? "browser on this PC" : "linked phone or tablet"} · ${d.online ? "connected" : "not connected"}` : "Size shows once it connects." }),
         h("div", { class: "toolbar mt" },
           d.kind === "touch" ? h("button", { class: "btn", text: d.online ? "Close window" : "Open window", onclick: () => send({ t: d.online ? "close_window" : "open_window", id: d.id }) }) : null,
-          d.kind !== "pc" || !d.online ? h("button", { class: "btn danger", text: d.kind === "remote" ? "Unlink" : "Forget", onclick: () => { if (confirm("Forget " + d.name + "?" + (d.kind === "remote" ? " It will need a new code to link again." : ""))) { send({ t: "forget_device", id: d.id }); pick("default"); } } }) : null));
-    } else {
-      parts.push(h("div", { class: "h2", text: "Default" }), h("div", { class: "muted small", text: "What a screen shows in each game mode unless you choose something else for it. New phones, tablets and touch windows start with this." }));
-    }
-    const name = h("input", { type: "text", value: L.name, maxlength: 40 });
-    name.addEventListener("change", () => { L.name = name.value.trim() || "Layout"; touch(); drawStrip(); drawModes(); drawCanvas(); });
-    const rows = h("input", { type: "number", min: 4, max: 40, value: L.rows || 12 });
-    rows.addEventListener("change", () => { L.rows = clamp(+rows.value, 4, 40); touch(); drawCanvas(); });
-    parts.push(h("div", { class: "h2 mt2", text: "Layout: " + L.name }), h("label", { class: "f", text: "Name" }), name,
-      h("label", { class: "f", text: "Rows that fit on the screen" }), rows,
-      h("div", { class: "toolbar mt" },
-        h("button", { class: "btn", text: d ? "Copy for this screen" : "Copy", title: "Make a copy of this layout" + (d ? " and use it on this screen in this mode" : ""), onclick: () => copyLayout(L, d) }),
-        h("button", { class: "btn", text: "New empty layout", onclick: () => newLayout(d) }),
-        h("button", { class: "btn danger", text: "Delete", disabled: E.draft.layouts.length < 2, onclick: () => deleteLayout(L) })));
-    const wd = E.selected && findW(E.selected);
-    if (wd) parts.push(...widgetProps(wd));
-    else parts.push(h("div", { class: "muted small mt2", text: "Click a widget in the middle to change its title, size and settings. Drag its bottom-right corner to resize it." }));
+          d.kind !== "pc" || !d.online ? h("button", { class: "btn danger", text: d.kind === "remote" ? "Unlink" : "Forget", onclick: () => { if (confirm("Forget " + d.name + "?" + (d.kind === "remote" ? " It will need a new code to link again." : ""))) { send({ t: "forget_device", id: d.id }); delete E.drafts[d.id]; delete E.dirty[d.id]; pick("template"); } } }) : null));
+    } else parts.push(h("div", { class: "h2 mt2", text: "New screens" }), h("div", { class: "muted small", text: "A phone, tablet or touch window you add later starts with these pages. Screens you already have keep their own." }));
     props.replaceChildren(...parts);
-  }
-  function assign(d, id) {
-    if (d) { const p = { ...(profileOf(d) || {}) }; p[E.mode] = id; E.profiles[d.id] = p; }
-    else E.draft.profile[E.mode] = id;
-  }
-  function copyLayout(L, d) {
-    const c = clone(L); c.id = uid(); c.name = L.name + (d ? " · " + d.name : " copy"); c.widgets.forEach((w) => (w.id = uid()));
-    E.draft.layouts.push(c); assign(d, c.id); E.selected = null; touch(); draw();
-  }
-  function newLayout(d) {
-    const c = { id: uid(), name: "New layout", rows: 12, widgets: [] };
-    E.draft.layouts.push(c); assign(d, c.id); E.selected = null; touch(); draw();
-  }
-  function deleteLayout(L) {
-    if (E.draft.layouts.length < 2 || !confirm("Delete the layout “" + L.name + "”? Screens that use it go back to the default.")) return;
-    E.draft.layouts = E.draft.layouts.filter((l) => l !== L);
-    for (const m of MODES) if (E.draft.profile[m] === L.id) E.draft.profile[m] = (findLayout(E.draft, m) || E.draft.layouts[0]).id;
-    for (const d of devices()) { const p = profileOf(d); if (p && Object.values(p).includes(L.id)) { const q = { ...p }; for (const k of Object.keys(q)) if (q[k] === L.id) delete q[k]; E.profiles[d.id] = Object.keys(q).length ? q : null; } }
-    E.selected = null; touch(); draw();
   }
   function widgetProps(wd) {
     const def = W[wd.type], c = cfgOf(wd);
     wd.opts = wd.opts || {};
     const redraw = () => { touch(); drawCanvas(); };
-    const out = [h("div", { class: "h2 mt2", text: "Selected: " + def.name })];
+    const out = [h("div", { class: "h2", text: "Selected: " + def.name })];
     const title = h("input", { type: "text", value: wd.title || "", placeholder: def.title ? def.title(c) : def.name, maxlength: 40 });
     title.addEventListener("change", () => { wd.title = title.value.trim(); redraw(); });
-    const wIn = h("input", { type: "number", min: 1, max: 12, value: wd.w }), hIn = h("input", { type: "number", min: 1, max: 40, value: wd.h });
-    wIn.addEventListener("change", () => { wd.w = clamp(+wIn.value, 1, 12); wd.x = Math.min(wd.x, 12 - wd.w); settle(wd); redraw(); });
-    hIn.addEventListener("change", () => { wd.h = clamp(+hIn.value, 1, 40); settle(wd); redraw(); });
-    out.push(h("label", { class: "f", text: "Title (blank = default)" }), title, h("label", { class: "f", text: "Size: columns (of 12) × rows" }), h("div", { class: "two" }, wIn, hIn));
+    const wIn = h("input", { type: "number", min: 1, max: COLS, value: wd.w }), hIn = h("input", { type: "number", min: 1, max: 80, value: wd.h });
+    wIn.addEventListener("change", () => { wd.w = clamp(+wIn.value, 1, COLS); wd.x = Math.min(wd.x, COLS - wd.w); settle(wd); redraw(); });
+    hIn.addEventListener("change", () => { wd.h = clamp(+hIn.value, 1, 80); settle(wd); redraw(); });
+    const sc = h("input", { type: "checkbox", checked: wd.opts.scale !== false });
+    sc.addEventListener("change", () => { wd.opts.scale = sc.checked ? undefined : false; redraw(); });
+    out.push(h("label", { class: "f", text: "Title (blank = default)" }), title, h("label", { class: "f", text: `Size: columns (of ${COLS}) × rows` }), h("div", { class: "two" }, wIn, hIn),
+      h("label", { class: "chk" }, sc, "Contents grow and shrink with the card"));
     for (const o of def.opts) {
       const set = (v) => { wd.opts[o.k] = v; redraw(); };
       if (o.type === "bool") { const i = h("input", { type: "checkbox", checked: !!c[o.k] }); i.addEventListener("change", () => set(i.checked)); out.push(h("label", { class: "chk" }, i, o.label)); }
@@ -396,7 +451,6 @@ function customiseTab() {
       h("button", { class: "btn danger", text: "Remove widget", onclick: () => { const ws = widgets(); ws.splice(ws.indexOf(wd), 1); E.selected = null; touch(); drawCanvas(); drawProps(); } })));
     return out;
   }
-  // The buttons inside a Buttons widget: label, colour, width, order.
   function buttonList(wd) {
     const items = (wd.opts.actions = wd.opts.actions || []);
     const redraw = () => { touch(); drawCanvas(); drawProps(); };
@@ -417,7 +471,7 @@ function customiseTab() {
     return out;
   }
 
-  function draw() { drawBar(); drawStrip(); drawModes(); drawPalette(); drawCanvas(); drawProps(); }
+  function draw() { drawBar(); drawStrip(); drawPages(); drawPalette(); drawCanvas(); drawProps(); }
   function update() { for (const t of tiles) { try { t.upd(S.frame); } catch (e) { console.error(e); } } }
   document.addEventListener("keydown", function onKey(e) {
     if (!root.isConnected) return document.removeEventListener("keydown", onKey);
@@ -428,9 +482,30 @@ function customiseTab() {
   draw();
   let seen = { devices: S.devices, actions: S.actions, code: S.linkCode, host: S.host, layout: S.layout };
   return { el: root, keep: true, parts: [{ update() {
-    if (seen.devices !== S.devices || seen.code !== S.linkCode || seen.host !== S.host) { seen = { ...seen, devices: S.devices, code: S.linkCode, host: S.host }; if (E.dirty) drawStrip(); else { drawStrip(); drawModes(); drawCanvas(); if (!E.selected) drawProps(); } }
+    if (seen.devices !== S.devices || seen.code !== S.linkCode || seen.host !== S.host) {
+      seen = { ...seen, devices: S.devices, code: S.linkCode, host: S.host };
+      if (E.target !== "template" && S.devices && !devOf(E.target)) { E.target = "template"; E.pageId = null; E.selected = null; draw(); }
+      else { drawStrip(); if (!E.selected) drawProps(); }
+    }
     if (seen.actions !== S.actions) { seen.actions = S.actions; drawPalette(); }
-    if (seen.layout !== S.layout && !E.dirty) { seen.layout = S.layout; E.draft = clone(savedLayouts()); draw(); }
+    // Saved elsewhere: screens without unsaved changes show the new pages.
+    if (seen.layout !== S.layout) { seen.layout = S.layout; for (const id of Object.keys(E.drafts)) if (!E.dirty[id]) delete E.drafts[id]; if (!E.dirty[E.target]) { E.selected = null; draw(); } else drawStrip(); }
     update();
   } }] };
+}
+
+// Groups for the game actions list in Customise.
+const ACTION_GROUPS = [
+  ["Flight", /^(@master|v_flightready|v_atc_request|v_toggle_landing_system|v_vtol|v_master_mode|v_autoland|v_eject|v_exit)/],
+  ["Flight assists", /^v_ifcs_/],
+  ["Quantum", /quantum|^v_qt/],
+  ["Weapons & targeting", /^v_weapon|target|missile|countermeasure|decoy|noise|^v_attack|^v_aim|gimbal/],
+  ["Power", /^v_power|^v_shield|^v_cooler|^v_engine/],
+  ["Lights, doors & locks", /light|door|lock|^v_open|^v_close|ramp|helmet/],
+  ["Mining, salvage & scanning", /operator_mode|mining|salvage|scan|ping|tractor|refuel/],
+  ["Other", /./],
+];
+function actionGroup(name) {
+  for (const [g, re] of ACTION_GROUPS) if (re.test(name)) return g;
+  return "Other";
 }

@@ -180,7 +180,9 @@ function trigger(action, holdMs) {
 // opts.keepHidden shows buttons the game doesn't offer (used by the All actions tab).
 function actionButton(spec, opts = {}) {
   const l = h("span", { class: "l" }), s = h("span", { class: "s" }), res = h("span", { class: "res" });
-  const btn = h("button", { class: "b", type: "button" }, l, s, res);
+  // Icons: public/icons/<action>.svg. Until one is made, the server sends a placeholder square.
+  const ico = opts.icon ? h("img", { class: "ico", alt: "", draggable: "false", src: "icons/" + encodeURIComponent(spec.a === "@master" ? "master_mode" : spec.a.replace(/^v_/, "")) + ".svg" }) : null;
+  const btn = h("button", { class: "b" + (ico ? " has-ico" : ""), type: "button" }, ico, l, s, res);
   if (spec.w === 2) btn.style.gridColumn = "span 2";
   if (spec.c) btn.style.setProperty("--accent", spec.c);
   let busy = false, downAt = 0, flash = "", holding = false;
@@ -210,7 +212,7 @@ function actionButton(spec, opts = {}) {
       btn.hidden = !opts.keepHidden && (!listed || !!st.hide);
       setText(l, spec.l || st.label || actionLabel(spec.a));
       setText(s, !listed ? (S.actions ? "not offered" : "…") : st.sub || (holdable() ? "tap / hold" : ""));
-      const cls = "b" + (st.cls ? " " + st.cls : "") + (spec.c ? " tint" : "") + (flash ? " " + flash : "") + (holding ? " holding" : "");
+      const cls = "b" + (ico ? " has-ico" : "") + (st.cls ? " " + st.cls : "") + (spec.c ? " tint" : "") + (flash ? " " + flash : "") + (holding ? " holding" : "");
       if (btn.className !== cls) btn.className = cls;
       btn.disabled = !listed || !S.wsOpen;
       btn.title = target();

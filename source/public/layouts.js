@@ -4,7 +4,7 @@
 
 const MODES = ["combat", "quantum", "station", "turret", "foot", "standby"];
 const MODE_NAMES = { combat: "Combat", quantum: "Quantum", station: "Mining / salvage", turret: "Turret", foot: "On foot", standby: "Menu / not connected" };
-const COLS = 12;
+const COLS = 24; // grid columns; layouts from before v2.2 used 12 and are doubled when read
 
 const acts = (...a) => ({ actions: a.map((x) => ({ a: x })) });
 const wdg = (type, x, y, w, hh, opts, title) => ({ id: uid(), type, x, y, w, h: hh, opts: opts || {}, title: title || "" });
@@ -96,6 +96,43 @@ function layoutFor(L, device, mode) {
   return findLayout(L, id) || findLayout(L, mode) || L.layouts[0];
 }
 
+// ---------------------------------------------------------------- pages per screen (v2.2)
+// The saved file: { version: 3, template: { pages }, screens: { <screen id>: { pages } } }.
+// A page: { id, name, show: <game mode> | "manual", rows, widgets }. Each screen has one page per game
+// mode, plus any pages of its own that show only when picked. New screens start from the template.
+const isV3 = (L) => !!(L && L.version === 3 && L.template && Array.isArray(L.template.pages) && L.screens && typeof L.screens === "object");
+// A v2 layout as a v3 page: twice the columns and rows. Ids stay stable so pages don't rebuild.
+function pageFrom(layout, mode) {
+  return { id: "p-" + mode, name: MODE_NAMES[mode], show: mode, rows: (layout.rows || 12) * 2,
+    widgets: clone(layout.widgets).map((w) => ({ ...w, x: w.x * 2, y: w.y * 2, w: w.w * 2, h: w.h * 2 })) };
+}
+function pagesFromV2(L2, device) { return MODES.map((m) => pageFrom(layoutFor(L2, device, m), m)); }
+// The whole saved file as v3, made from older files if needed. `devices` gives screens their own pages.
+function docV3(devices) {
+  if (isV3(S.layout)) return S.layout;
+  const L2 = savedLayouts();
+  const doc = { version: 3, template: { pages: pagesFromV2(L2, null) }, screens: {} };
+  for (const d of devices || []) if (d.profile) doc.screens[d.id] = { pages: pagesFromV2(L2, d) };
+  return doc;
+}
+// A screen's pages (a device from the screens list, or S.me; null = the template).
+function pagesOf(doc, device) {
+  if (!isV3(doc)) { const L2 = savedLayouts(); return pagesFromV2(L2, device); }
+  const s = device && doc.screens[device.id];
+  return s && Array.isArray(s.pages) && s.pages.length ? s.pages : doc.template.pages;
+}
+function myPages() { return isV3(S.layout) ? pagesOf(S.layout, S.me) : pagesFromV2(savedLayouts(), S.me); }
+// Which page shows: a page picked by hand, else the page for the game mode.
+function pageFor(pages, mode, lock) {
+  if (lock && lock.startsWith("page:")) { const p = pages.find((x) => x.id === lock.slice(5)); if (p) return p; }
+  return pages.find((p) => p.show === mode) || pages.find((p) => p.show === "standby") || pages[0] || { id: "none", name: "Empty", show: mode, rows: 24, widgets: [] };
+}
+// Every game mode has a page; add empty ones for any that are missing.
+function completePages(pages) {
+  for (const m of MODES) if (!pages.some((p) => p.show === m)) pages.push({ id: uid(), name: MODE_NAMES[m], show: m, rows: 24, widgets: [] });
+  return pages;
+}
+
 // ---------------------------------------------------------------- drawing a layout
 function cfgOf(wd) {
   const def = W[wd.type];
@@ -110,16 +147,34 @@ function widgetTitle(wd) {
 // Narrow screens (phones held upright) show the widgets one under the other.
 const isNarrow = (w) => w > 0 && w < 600;
 
+// How big a widget's contents are drawn: 1 at its usual size, more when its card is bigger in both
+// directions, less when smaller. A card made only wider or only taller gets more room, not bigger text.
+// Size of a card spanning n columns / rows on a 1600 × 900 screen (24 × 24 grid, 12 px gaps).
+const refW = (n) => 66 * n - 12, refH = (n) => 35 * n - 12;
+function zoomCard(card) {
+  const wd = card._wd, def = wd && W[wd.type];
+  if (!def || !card._zin) return;
+  const cw = card.clientWidth, ch = card.clientHeight;
+  if (!cw || !ch) return;
+  let k = 1;
+  if (!(wd.opts && wd.opts.scale === false)) {
+    const r = def.zoomRef ? def.zoomRef(cfgOf(wd), wd) : [refW(def.w * 2), refH(def.h * 2)];
+    k = Math.max(0.55, Math.min(1.8, Math.min(cw / r[0], ch / r[1])));
+  }
+  const z = Math.round(k * 20) / 20;
+  if (card._z !== z) { card._z = z; card._zin.style.zoom = z === 1 ? "" : String(z); }
+}
+
 // Builds a layout into `host`. Returns tiles: [{ wd, card, upd }].
 // opts: { width, height } of the area, editing, selected, onPointer(e, wd, card, resize)
 function drawLayout(host, layout, opts = {}) {
   const tiles = [];
   const gap = opts.gap != null ? opts.gap : 10;
-  const rows = Math.max(1, layout.rows || 12);
+  const rows = Math.max(1, layout.rows || 24);
   const used = Math.max(rows, ...layout.widgets.map((w) => w.y + w.h));
   const narrow = !opts.editing && isNarrow(opts.width);
   const grid = h("div", { class: "lgrid" + (narrow ? " stack" : "") });
-  const rowH = Math.max(opts.editing ? 8 : 30, (opts.height - gap * (rows - 1)) / rows);
+  const rowH = Math.max(opts.editing ? 4 : 12, (opts.height - gap * (rows - 1)) / rows);
   grid.style.setProperty("--gap", gap + "px");
   grid.style.setProperty("--row", rowH + "px");
   grid.style.gridTemplateColumns = `repeat(${COLS}, minmax(0, 1fr))`;
@@ -132,20 +187,28 @@ function drawLayout(host, layout, opts = {}) {
     const c = cfgOf(wd);
     const sub = h("span", { class: "sub" });
     const body = h("div", { class: "pb" + (def.pf ? " pf" : "") });
-    const card = h("section", { class: "panel wd wd-" + wd.type + (opts.selected === wd.id ? " sel" : "") }, h("div", { class: "h" }, h("span", { class: "ttl", text: widgetTitle(wd) }), sub), body);
+    const zin = h("div", { class: "zin" }, h("div", { class: "h" }, h("span", { class: "ttl", text: widgetTitle(wd) }), sub), body);
+    const card = h("section", { class: "panel wd wd-" + wd.type + (opts.selected === wd.id ? " sel" : "") }, zin);
+    card._zin = zin;
     if (narrow) card.style.minHeight = Math.max(90, wd.h * 44) + "px";
     else { card.style.gridColumn = `${wd.x + 1} / span ${wd.w}`; card.style.gridRow = `${wd.y + 1} / span ${wd.h}`; }
     card._wd = wd;
     let upd = () => {};
     try { upd = def.make(body, c, card, sub) || upd; } catch (e) { console.error(e); add(body, h("div", { class: "empty", text: "Widget error: " + e.message })); }
     if (opts.editing) {
-      const handle = h("div", { class: "handle" });
-      card.append(handle);
-      card.addEventListener("pointerdown", (e) => opts.onPointer && opts.onPointer(e, wd, card, e.target === handle));
+      // Drag the right edge (wider), the bottom edge (taller) or the corner (both).
+      card.append(h("div", { class: "hdl hr", "data-h": "r" }), h("div", { class: "hdl hb", "data-h": "b" }), h("div", { class: "handle", "data-h": "c" }));
+      card.addEventListener("pointerdown", (e) => opts.onPointer && opts.onPointer(e, wd, card, e.target.dataset ? e.target.dataset.h || "" : ""));
     }
     tiles.push({ wd, card, upd });
     grid.append(card);
   }
+  if (host.firstChild && host.firstChild._ro) host.firstChild._ro.disconnect();
   host.replaceChildren(grid);
+  // Contents grow and shrink with their card: text, numbers, bars and buttons, not just the box.
+  if (!narrow) {
+    grid._ro = new ResizeObserver((entries) => { for (const e of entries) zoomCard(e.target); });
+    for (const t of tiles) grid._ro.observe(t.card);
+  }
   return { grid, tiles, rowH, gap };
 }

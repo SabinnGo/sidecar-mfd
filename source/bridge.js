@@ -176,6 +176,23 @@ async function main() {
     reply(200, { ok: true, token, id });
   }
 
+  // ---------- layouts (pages per screen) ----------
+  function validPages(p) {
+    return Array.isArray(p) && p.length > 0 && p.length <= 40 && p.every((x) => x && typeof x === "object" && typeof x.id === "string" && typeof x.name === "string" && typeof x.show === "string" && Array.isArray(x.widgets) && x.widgets.length <= 80);
+  }
+  function validDoc(L) {
+    if (!L || typeof L !== "object" || L.version !== 3 || !L.template || !validPages(L.template.pages) || !L.screens || typeof L.screens !== "object") return false;
+    if (!Object.values(L.screens).every((sc) => sc && validPages(sc.pages))) return false;
+    return JSON.stringify(L).length <= 2000000;
+  }
+  function writeLayouts(ws, L) {
+    layouts = L;
+    try { fs.writeFileSync(LAYOUT_FILE, JSON.stringify(layouts, null, 1)); send(ws, { t: "layout_result", ok: true }); }
+    catch (e) { send(ws, { t: "layout_result", ok: false, message: "Couldn't write " + LAYOUT_FILE + ": " + e.message }); }
+    broadcast({ t: "layout", layout: layouts });
+    console.log("Layouts saved and sent to every screen.");
+  }
+
   // ---------- HTTP ----------
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
@@ -196,6 +213,8 @@ async function main() {
     let p;
     try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
     if (p === "/") p = "/index.html";
+    // Icons not made yet show the placeholder square.
+    if (/^\/icons\/[\w.-]+\.svg$/.test(p) && !(EMBEDDED ? EMBEDDED[p] : fs.existsSync(path.join(PUBLIC, p)))) p = "/icons/placeholder.svg";
     if (EMBEDDED) {
       const data = EMBEDDED[p];
       if (data == null) { res.writeHead(404); return res.end("Not found"); }
@@ -304,6 +323,13 @@ async function main() {
       } else if (m.t === "forget_device" && ws.local && DB.devices[m.id]) {
         const d = DB.devices[m.id];
         delete DB.devices[m.id];
+        if (validDoc(layouts) && layouts.screens[m.id]) {
+          const L = { ...layouts, screens: { ...layouts.screens } };
+          delete L.screens[m.id];
+          layouts = L;
+          try { fs.writeFileSync(LAYOUT_FILE, JSON.stringify(layouts, null, 1)); } catch { /* kept in memory */ }
+          broadcast({ t: "layout", layout: layouts });
+        }
         saveDevices();
         if (d.kind === "touch") toHost({ t: "close", id: d.id });
         for (const c of wss.clients) if (c.deviceId === d.id && !c.local) c.close();
@@ -340,13 +366,19 @@ async function main() {
         link.setTarget(realAddr, p);
         send(ws, { t: "passphrase_result", ok: true });
       } else if (m.t === "save_layout" && ws.local) {
-        const L = m.layout, text = JSON.stringify(L || null);
-        if (!L || typeof L !== "object" || L.version !== 2 || !Array.isArray(L.layouts) || text.length > 400000) return send(ws, { t: "layout_result", ok: false, message: "Layout is not valid." });
-        layouts = L;
-        try { fs.writeFileSync(LAYOUT_FILE, JSON.stringify(layouts, null, 1)); send(ws, { t: "layout_result", ok: true }); }
-        catch (e) { send(ws, { t: "layout_result", ok: false, message: "Couldn't write " + LAYOUT_FILE + ": " + e.message }); }
-        broadcast({ t: "layout", layout: layouts });
-        console.log("Layouts saved and sent to every screen.");
+        // The whole file: version 3 (pages per screen).
+        const L = m.layout;
+        if (!validDoc(L)) return send(ws, { t: "layout_result", ok: false, message: "Layout is not valid." });
+        writeLayouts(ws, L);
+      } else if (m.t === "save_screen" && ws.local) {
+        // One screen's pages ("template" = what new screens start with). Other screens stay as they are.
+        if (!validDoc(layouts)) return send(ws, { t: "layout_result", ok: false, message: "Save the whole layout first." });
+        const id = String(m.id || "");
+        if (!validPages(m.pages) || !(id === "template" || DB.devices[id])) return send(ws, { t: "layout_result", ok: false, message: "Pages are not valid." });
+        const L = { ...layouts, screens: { ...layouts.screens } };
+        if (id === "template") L.template = { pages: m.pages }; else L.screens[id] = { pages: m.pages };
+        if (!validDoc(L)) return send(ws, { t: "layout_result", ok: false, message: "Layout is too big." });
+        writeLayouts(ws, L);
       } else if (m.t === "clear_history" && ws.local) {
         history.length = 0; vramPeak = 0; lastHitch = null;
         broadcast({ t: "history", list: history });

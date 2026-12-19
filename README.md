@@ -55,26 +55,29 @@ A touch window shows Sidecar on a screen of the gaming PC (for example a small t
 
 * Open one from **Settings > Open a touch window**, the **＋ Open a touch window** box in Customise, or the tray menu. Open as many as you like.
 * None open by themselves the first time. Windows that were open when you quit come back at the next start, where you left them.
-* Each window: **Settings** tab inside it, or the tray menu, for full screen, always on top, move to the next screen, close.
+* Each window: **⚙** inside it, or the tray menu, for full screen, always on top, move to the next screen, close.
 * Touch windows need Microsoft Edge WebView2, which Windows 10 and 11 normally have.
 
 ## Customise (on the PC)
 
-* **Screens strip** (top): every screen that uses Sidecar, in its real proportions, with a small preview of what it shows: this PC's browser, each touch window, and each linked phone or tablet. Click one to edit for that screen. **Default** is what any screen shows unless you choose otherwise.
-* **Modes** (under the strip): Combat, Quantum, Mining / salvage, Turret, On foot, Menu. Sidecar switches mode by itself as you play, or you can lock one from the top bar. For each mode, pick which layout the selected screen shows.
-* **Canvas** (middle): the layout, at the shape of the selected screen. Drag widgets to move them, drag a widget's bottom-right corner to resize it, click one to change its settings. Phones held upright show the widgets stacked one under the other.
-* **Widgets** (left): Buttons (any game actions), Power buttons, Defence, Ship, Quantum travel, Operator mode, Guns, You, Vitals, Where you are, Contract, Status, and the performance widgets: client FPS and frame times, video memory, network, game server, history graph, components and power, shard and clock, single value.
-* **Game actions** (left, below the widgets): click one to add it to the selected Buttons widget, or drag it onto any Buttons widget. In a Buttons widget you can relabel, recolour, widen, reorder and remove buttons.
-* **Copy for this screen** makes a separate copy of a layout for the selected screen, so you can change it without changing the others.
-* **Save** sends everything to every screen. Layouts are kept in `sidecar-layout.json` and linked screens in `sidecar-devices.json`, next to `SidecarMFD.exe`. **Export** and **Import** move layouts between PCs.
+Open it with the small **✎** in the top-right corner. **⚙** next to it opens Settings.
 
-Layouts from the first version of Sidecar are carried over: your button lists and hidden panels become the starting layouts.
+* **Screens strip** (top): every screen that uses Sidecar, in its real proportions: this PC's browser, each touch window, and each linked phone or tablet. Click one to edit **its own pages**. **New screens** holds the pages a newly linked screen starts with.
+* **Pages** (tabs above the canvas): each screen has one page per state you're in: Combat, Quantum, Mining / salvage, Turret, On foot, Menu. Sidecar switches page by itself as you play. **＋ New page** adds your own page; set **Show when** to a state, or to *Only when I pick it* and it becomes a button in that screen's top bar. **Copy this page to…** sends the page to other screens.
+* **Canvas** (middle): the page, at the shape of the selected screen. Drag a widget to move it. Drag its right edge, bottom edge or corner to resize it; its contents (text, gauges, buttons) grow and shrink with it. Untick *Contents grow and shrink with the card* on a widget to turn that off. Phones held upright show the widgets stacked.
+* **Widgets** (left): buttons, ship and game info (including Contract), and the performance widgets.
+* **Game actions** (left): in folding groups (Flight, Flight assists, Weapons & targeting, Power, Lights / doors / locks, Mining / salvage / scanning, Quantum, Other). Click one to add it to the selected Buttons widget, or drag it onto any Buttons widget. Buttons show an icon (a placeholder square for now); untick *Show icons* on a Buttons widget for labels only.
+* **Save <screen>** saves only the screen you're editing. Other screens keep their pages. Everything is kept in `sidecar-layout.json` next to `SidecarMFD.exe`. **Export** and **Import** move pages between PCs.
 
-## Other tabs
+Layouts from earlier versions are carried over: each screen starts with the pages it showed before.
 
-* **Contract**: the tracked contract in full, plus every contract you tracked since Sidecar started. The game only shares the contract you are tracking.
-* **All actions**: every action the game currently allows, each with a button.
-* **Settings**: linking code, touch windows, connection, passphrase, demo, device options.
+### Icons
+
+`icons.txt` (in `source/public/icons/`) lists every icon the app will use, with its file name, an image prompt and search terms. Until the real icons are made, every button shows `placeholder.svg`.
+
+### Settings
+
+Linking code, touch windows, updates, connection, passphrase, demo, device options.
 
 ### About the buttons
 
@@ -115,17 +118,7 @@ You don't need these. The server inside accepts them when run from source (`node
 | `source/lib/game.js` | gRPC client: streaming, reconnects, passphrase errors, contract caching, actions |
 | `source/lib/proto.js` | Loads the schemas from the SDK's `crates/sc-telemetry-proto/proto` |
 | `source/lib/mock.js` | Fake game server for testing |
-| `source/public/` | The page (plain HTML/CSS/JS): `core.js` state and buttons, `widgets.js` widgets, `layouts.js` default layouts, `editor.js` Customise, `app.js` tabs and connection |
+| `source/public/` | The page (plain HTML/CSS/JS): `core.js` state and buttons, `widgets.js` widgets, `layouts.js` default layouts, `editor.js` Customise, `app.js` top bar, settings and connection |
 | `source/host/` | The Windows tray app and touch windows (C#) |
 | `source/build/build.js` | Makes `SidecarMFD.exe` (needs Node.js 22 and the .NET 8 SDK) |
 | `source/test/` | `smoke.js` (frames, modes, actions) and `link.js` (codes, tokens, screens, touch windows, layouts, performance history) |
-
-## Download
-
-Get `SidecarMFD.exe` from the [Releases page](https://github.com/SabinnGo/sidecar-mfd/releases/latest). Double-click it, nothing to install. Each release must be tagged `vX.Y.Z` and include an asset named exactly `SidecarMFD.exe`, because the built-in updater looks for that.
-
-## Licence
-
-Sidecar MFD's own code is under the GPL v3 ([LICENSE](LICENSE)). The Star Citizen telemetry schemas bundled in the .exe come from the Star Citizen SDK and stay under the Star Citizen Developer Terms ([LICENSES](LICENSES/LicenseRef-StarCitizen-Developer-Terms.txt)), so the tool and anything built on it must stay free and non-commercial. See [NOTICE](NOTICE).
-
-Unofficial and independent: not made, endorsed or supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen is a trademark of Cloud Imperium Games.

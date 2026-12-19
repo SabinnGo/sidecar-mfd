@@ -21,16 +21,14 @@ function localId() {
 }
 
 // ================================================================ main tab: this screen's layout for the game mode
-function mainTab(screen) {
-  const L = savedLayouts();
-  const layout = layoutFor(L, S.me, screen);
+function mainTab(page) {
   const m = $("main");
   const wrap = h("div", { class: "lay" });
   const cs = getComputedStyle(m);
   const w = m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), hh = m.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  const r = drawLayout(wrap, layout, { width: w, height: hh, gap: w < 900 ? 8 : 12 });
-  if (!layout.widgets.length) wrap.append(h("div", { class: "empty", text: "This layout is empty. Add widgets in Customise on the PC." }));
-  return { el: wrap, parts: r.tiles.map((t) => ({ update: (f) => { try { t.upd(f); } catch (e) { console.error(e); } } })), key: layout.id };
+  const r = drawLayout(wrap, page, { width: w, height: hh, gap: w < 900 ? 8 : 12 });
+  if (!page.widgets.length) wrap.append(h("div", { class: "empty", text: "This page is empty. Add widgets in Customise ✎ on the PC." }));
+  return { el: wrap, parts: r.tiles.map((t) => ({ update: (f) => { try { t.upd(f); } catch (e) { console.error(e); } } })) };
 }
 
 // ================================================================ banners (only while something is wrong)
@@ -61,21 +59,30 @@ function screenName(screen) {
 }
 function renderTop(screen, detected) {
   const f = S.frame;
-  setText($("scr"), (S.tab === "main" ? screenName(screen) : { contract: "Contract", actions: "All actions", settings: "Settings", customise: "Customise" }[S.tab]).toUpperCase());
+  const pages = myPages(), manual = pages.filter((p) => p.show === "manual");
+  const picked = S.lock.startsWith("page:") ? pages.find((p) => p.id === S.lock.slice(5)) : null;
+  setText($("scr"), (S.tab === "main" ? (picked ? picked.name : screenName(screen)) : { settings: "Settings", customise: "Customise" }[S.tab]).toUpperCase());
   const lockBtn = $("lock");
   lockBtn.hidden = S.tab !== "main";
   setText(lockBtn, S.lock === "auto" ? "AUTO ▾" : "LOCKED ▾");
   lockBtn.classList.toggle("locked", S.lock !== "auto");
   const v = get(f, "vehicle.state"), st = get(f, "actor.state") || {};
   setText($("ship"), v ? [v.name || v.class_name, st.seat_name].filter(Boolean).join(" · ") : st.player_name || "");
-  // Page switch for ship screens: follows the ship's mode, and any page can be tapped to lock it.
-  const seg = $("seg"), ids = ["combat", "quantum", "station"];
-  seg.hidden = !(S.tab === "main" && ids.includes(screen));
+  // Page switch: ship pages follow the ship's mode, your own pages show when you tap them.
+  // Tap the lit one again to go back to following the game.
+  const seg = $("seg"), ship = ["combat", "quantum", "station"];
+  const ids = [...(ship.includes(screen) || ship.includes(detected) ? ship : []), ...manual.map((p) => "page:" + p.id)];
+  seg.hidden = !(S.tab === "main" && ids.length);
   if (!seg.hidden) {
-    if (!seg.childElementCount) for (const id of ids) seg.append(h("button", { "data-s": id, onclick: () => setLock(S.lock === id ? "auto" : id) }));
+    if (seg.dataset.ids !== ids.join()) {
+      seg.dataset.ids = ids.join();
+      seg.replaceChildren(...ids.map((id) => h("button", { "data-s": id, onclick: () => setLock(S.lock === id ? "auto" : id) })));
+    }
     for (const b of seg.children) {
-      setText(b, (b.dataset.s === "station" ? STATION_MODES[st.operator_mode] || "Mining" : SCREENS[b.dataset.s]).toUpperCase());
-      const c = (b.dataset.s === screen ? "on" : "") + (S.lock !== "auto" && b.dataset.s === detected ? " det" : "");
+      const id = b.dataset.s, pg = id.startsWith("page:") ? manual.find((p) => "page:" + p.id === id) : null;
+      setText(b, (pg ? pg.name : id === "station" ? STATION_MODES[st.operator_mode] || "Mining" : SCREENS[id]).toUpperCase());
+      const on = pg ? S.lock === id : !picked && id === screen;
+      const c = (on ? "on" : "") + (S.lock !== "auto" && id === detected ? " det" : "");
       if (b.className !== c) b.className = c;
     }
   }
@@ -92,60 +99,13 @@ function openLockMenu() {
   const close = () => o.classList.add("hidden");
   o.replaceChildren(h("div", { class: "card" }, h("h1", { text: "Which screen?" }),
     h("p", { text: "Auto follows what you're doing in the game. Pick one to keep it fixed." }),
-    h("div", { class: "menu" }, ["auto", ...MODES].map((id) =>
-      h("button", { class: "btn" + (S.lock === id ? " primary" : ""), text: id === "auto" ? "Auto" : MODE_NAMES[id], onclick: () => { close(); setLock(id); } }))),
+    h("div", { class: "menu" }, ["auto", ...MODES, ...myPages().filter((p) => p.show === "manual").map((p) => "page:" + p.id)].map((id) =>
+      h("button", { class: "btn" + (S.lock === id ? " primary" : ""), text: id === "auto" ? "Auto" : id.startsWith("page:") ? (myPages().find((p) => "page:" + p.id === id) || {}).name : MODE_NAMES[id], onclick: () => { close(); setLock(id); } }))),
     h("button", { class: "btn", text: "Close", onclick: close })));
   o.classList.remove("hidden");
 }
 
 // ================================================================ other tabs
-function contractTab() {
-  const p = panel("Tracked contract", "wide"), body = h("div");
-  p.body.append(body);
-  const hp = panel("Tracked since Sidecar MFD started", "wide"), lst = h("div", { class: "list" });
-  hp.body.append(lst);
-  const note = h("div", { class: "muted lh pad", text: "The game only shares the contract you are tracking. To see a contract here, set it as tracked in your mobiGlas." });
-  return { el: h("div", { class: "scr scroll" }, p.el, hp.el, note), parts: [{ update() {
-    const c = trackedDetails();
-    setHtml(body, !c ? `<div class="empty">No contract tracked right now.</div>` :
-      `<div class="place">${esc(c.title)}</div>${c.giver_name ? `<div class="muted">from ${esc(c.giver_name)}</div>` : ""}` +
-      (c.current_objective ? `<div class="obj">▸ ${esc(c.current_objective.text)}</div>` : "") +
-      rows([["Objectives", `${c.objectives_completed} of ${c.objectives_total} done`]].concat(c.ends_at_unix_ms ? [["Time left", fmt.duration((c.ends_at_unix_ms - Date.now()) / 1000)]] : [])));
-    setHtml(lst, S.contracts.length ? S.contracts.map((x) => `<div class="row"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.giver || "")}${x.objective ? " · " + esc(x.objective) : ""}</span></span><span class="muted">${x.done}/${x.total} · ${fmt.clock(x.last_seen)}</span></div>`).join("") : `<div class="empty">Nothing yet.</div>`);
-  } }] };
-}
-
-function actionsTab() {
-  const p = panel("Every action the game allows right now", "wide");
-  // Touch windows can't take typing, so they get no filter box.
-  const search = PANEL_ID ? null : h("input", { type: "search", placeholder: "Filter…" }), body = h("div");
-  p.body.append(h("div", { class: "toolbar" }, search, h("button", { class: "btn", text: "Refresh", onclick: () => send({ t: "refresh_actions" }) })), body);
-  let builtFor, q = "", btns = [];
-  const build = () => {
-    builtFor = S.actions; btns = [];
-    if (!S.actions) { body.replaceChildren(h("div", { class: "empty", text: S.actionsError ? "The game refused the list: " + S.actionsError + ". Set Game Telemetry Actions to Yes." : "Waiting for the game…" })); return; }
-    const groups = new Map();
-    for (const a of S.actions) {
-      if (q && !(a.action_name + " " + a.category + " " + actionLabel(a.action_name)).toLowerCase().includes(q)) continue;
-      if (!groups.has(a.category)) groups.set(a.category, []);
-      groups.get(a.category).push(a);
-    }
-    const out = [];
-    for (const [cat, l] of groups) {
-      const grid = h("div", { class: "g auto" });
-      for (const a of l) { const b = actionButton({ a: a.action_name }, { keepHidden: true }); btns.push(b); grid.append(b.el); }
-      out.push(h("div", { class: "cat" }, h("div", { class: "h", text: (cat || "other").replace(/_/g, " ") + ` (${l.length})` }), grid));
-    }
-    body.replaceChildren(...(out.length ? out : [h("div", { class: "empty", text: "Nothing matches." })]));
-  };
-  if (search) search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); build(); btns.forEach((b) => b.update(S.frame)); });
-  return { el: h("div", { class: "scr scroll" }, p.el), parts: [{ update(f) {
-    if (builtFor !== S.actions) build();
-    setText(p.sub, S.actions ? S.actions.length + " actions" : "");
-    btns.forEach((b) => b.update(f));
-  } }] };
-}
-
 function settingsTab() {
   const parts = [];
   const push = (x) => { parts.push(x); return x.el; };
@@ -271,24 +231,25 @@ function watchFrame(f) {
 let current = { key: null, parts: [] };
 function render() {
   const detected = detectScreen(S.frame);
-  const screen = S.lock === "auto" || detected === "standby" ? detected : S.lock;
+  const lockPage = S.lock.startsWith("page:");
+  const screen = S.lock === "auto" || lockPage || detected === "standby" ? detected : S.lock;
   renderTop(screen, detected);
   if (S.tab === "customise" && (!S.local || PANEL_ID)) S.tab = "main";
-  for (const b of $("tabs").children) {
-    b.classList.toggle("on", b.dataset.tab === S.tab);
-    if (b.dataset.tab === "customise") b.hidden = !S.local || !!PANEL_ID;
-  }
+  $("edit").hidden = !S.local || !!PANEL_ID;
+  $("edit").classList.toggle("on", S.tab === "customise");
+  $("set").classList.toggle("on", S.tab === "settings");
   document.body.classList.toggle("pc", S.local && !PANEL_ID);
   document.body.classList.toggle("touchwin", !!PANEL_ID);
   document.body.classList.toggle("editing", S.tab === "customise");
   const m = $("main");
   let key = S.tab;
+  let page = null;
   if (S.tab === "main") {
-    const L = savedLayouts();
-    key = ["main", screen, layoutFor(L, S.me, screen).id, S.layoutRev, m.clientWidth, m.clientHeight, S.local].join(":");
+    page = pageFor(myPages(), screen, S.lock);
+    key = ["main", screen, page.id, S.layoutRev, JSON.stringify(S.me && S.me.id), m.clientWidth, m.clientHeight, S.local].join(":");
   }
   if (key !== current.key) {
-    const obj = S.tab === "main" ? mainTab(screen) : S.tab === "contract" ? contractTab() : S.tab === "actions" ? actionsTab() : S.tab === "customise" ? customiseTab() : settingsTab();
+    const obj = S.tab === "main" ? mainTab(page) : S.tab === "customise" ? customiseTab() : settingsTab();
     current = { key, parts: obj.parts };
     m.replaceChildren(obj.el);
   }
@@ -389,7 +350,7 @@ async function connect() {
       case "event": { const e = EVENT_TEXT[m.type]; if (e && S.notices) toast(e[0], e[1]); break; }
       case "trigger_result": { const r = S.pending.get(m.id); if (r) { S.pending.delete(m.id); r(m); } break; }
       case "passphrase_result": if (S.onPassResult) S.onPassResult(m); break;
-      case "layout_result": if (S.onLayoutResult) S.onLayoutResult(m); toast(m.ok ? "Saved. Every screen shows the new layouts now." : "Couldn't save the layout: " + m.message, m.ok ? "good" : "bad"); break;
+      case "layout_result": { const cb = S.onLayoutResult; if (cb) cb(m); if (!m.ok) toast("Couldn't save: " + m.message, "bad"); else if (cb) toast("Saved.", "good"); break; }
     }
   };
 }
@@ -411,7 +372,8 @@ setInterval(render, 1000); // timers keep moving when frames stop
 (function boot() {
   S.token = store.get("token", null);
   if (PANEL_ID) S.tab = "main";
-  for (const b of $("tabs").children) b.addEventListener("click", () => { S.tab = b.dataset.tab; render(); });
+  $("edit").addEventListener("click", () => { S.tab = S.tab === "customise" ? "main" : "customise"; render(); });
+  $("set").addEventListener("click", () => { S.tab = S.tab === "settings" ? "main" : "settings"; render(); });
   $("lock").addEventListener("click", openLockMenu);
   $("scr").addEventListener("click", () => { if (S.tab === "main") openLockMenu(); });
   $("fs").addEventListener("click", fullScreen);

@@ -207,13 +207,20 @@ W.buttons = {
   opts: [
     { k: "cols", label: "Columns", type: "num", def: 4 },
     { k: "small", label: "Compact buttons (one line)", type: "bool", def: false },
+    { k: "icons", label: "Show icons", type: "bool", def: true },
   ],
   title: () => "Buttons",
+  // Buttons are drawn at their usual size when each one gets about 125 × 66 px.
+  zoomRef(c, wd) {
+    const n = Math.max(1, ((wd.opts && wd.opts.actions) || []).reduce((a, s) => a + (s.w === 2 ? 2 : 1), 0));
+    const cols = clamp(c.cols, 1, 12), rows = Math.ceil(n / cols);
+    return [cols * 125 + 24, rows * (c.small ? 50 : 70) + 36];
+  },
   make(body, c, card, sub) {
     const specs = (card._wd && card._wd.opts && card._wd.opts.actions) || [];
     const grid = h("div", { class: "g" + (c.small ? " small" : ""), style: `grid-template-columns:repeat(${clamp(c.cols, 1, 12)}, minmax(0, 1fr))` });
     const empty = h("div", { class: "empty" });
-    const btns = specs.map((sp) => actionButton(sp));
+    const btns = specs.map((sp) => actionButton(sp, { icon: c.icons }));
     add(grid, btns.map((b) => b.el));
     add(body, grid, empty);
     return (f) => {

@@ -297,3 +297,36 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
 .lgrid.stack > .wd-buttons { min-height:0 !important; }
 .chips { align-content:flex-start; } .chip { flex:none; }
 .chip { display:inline-flex !important; align-items:center; flex:none !important; min-height:0; }
+
+/* ================================================================ v2.2: pages, corner icons, scaling cards, icons */
+.icon-btn.on { color:var(--cyan); border-color:var(--cyan); }
+.icon-btn#edit, .icon-btn#set { width:36px; height:34px; font-size:17px; }
+.wd { display:flex; }
+.wd > .zin { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; min-width:0; }
+.lgrid.stack .wd > .zin { height:auto; }
+.canvas-inner .wd > .zin > .pb { pointer-events:none; opacity:.6; }
+.hdl { position:absolute; z-index:3; background:var(--cyan); border-radius:4px; opacity:.35; }
+.hdl.hr { right:0; top:25%; bottom:25%; width:8px; cursor:ew-resize; }
+.hdl.hb { bottom:0; left:25%; right:25%; height:8px; cursor:ns-resize; }
+.wd:hover > .hdl, .wd.sel > .hdl { opacity:.9; }
+.handle { z-index:3; }
+/* placeholder icons on buttons */
+.b .ico { width:1.7em; height:1.7em; flex:none; pointer-events:none; }
+.b.has-ico { gap:4px; }
+.g.small .b .ico { width:1.25em; height:1.25em; margin-right:6px; }
+.pi .ico { width:20px; height:20px; flex:none; margin-right:8px; }
+.alist .pi { align-items:center; justify-content:flex-start; }
+/* folding groups in Customise */
+.grp { border:1px solid var(--line); border-radius:8px; margin:6px 0; background:var(--panel); overflow:hidden; }
+.grp-h { display:flex; justify-content:space-between; align-items:center; width:100%; background:none; border:none; padding:8px 10px; font-size:13px; font-weight:600; cursor:pointer; text-align:left; color:var(--text); }
+.grp.open > .grp-h { border-bottom:1px solid var(--line); }
+.grp .alist { padding:6px; margin:0; }
+.grp > div > .wpal { margin:6px; }
+/* page tabs */
+.pg { display:inline-flex; flex-direction:column; align-items:center; padding:6px 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--dim); font-size:13px; cursor:pointer; line-height:1.2; }
+.pg small { font-size:10px; opacity:.75; }
+.pg.on { background:var(--cyan); color:var(--bg); border-color:var(--cyan); font-weight:600; }
+.pg.add { border-style:dashed; color:var(--cyan); }
+.unsaved { color:var(--amber); font-size:14px; }
+.dirty { color:var(--amber); }
+.ed-side .h2:first-child { margin-top:2px; }

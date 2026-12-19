@@ -51,7 +51,8 @@ async function main() {
   const sdk = (root.match(/starcitizen-sdk-([^\\/]+)/) || [])[1] || "unknown";
   const assets = {};
   const pub = path.join(ROOT, "public");
-  for (const name of fs.readdirSync(pub)) assets["/" + name] = fs.readFileSync(path.join(pub, name)).toString("base64");
+  const walk = (dir, rel) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.isDirectory()) walk(path.join(dir, e.name), rel + e.name + "/"); else assets[rel + e.name] = fs.readFileSync(path.join(dir, e.name)).toString("base64"); } };
+  walk(pub, "/");
   const prelude = path.join(DIST, "prelude.js");
   fs.writeFileSync(prelude,
     "global.__SIDECAR_PROTO_JSON = " + JSON.stringify(json) + ";\n" +

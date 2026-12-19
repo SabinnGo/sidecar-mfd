@@ -1,0 +1,280 @@
+SIDECAR MFD - ICON LIST
+=======================
+
+When icons are ready, save each one with the exact file name below and they get built into the app (folder public/icons/).
+Format: square SVG, 64x64. Any icon that doesn't exist yet shows placeholder.svg.
+Style for every prompt: flat single-colour line icon, cyan (#5fd4ff) on transparent, 2px rounded strokes, centred in a square 64x64 canvas, sci-fi cockpit look, no text.
+
+Each entry: file | button label | what it is | image prompt | search terms
+
+-- GAME ACTIONS --
+master_mode.svg
+  label:  Master mode
+  what:   master mode switch (cycle NAV/SCM)
+  prompt: line icon representing master mode switch (cycle NAV/SCM), spaceship cockpit control
+  search: "master mode switch icon", "master mode icon svg"
+
+atc_request.svg
+  label:  ATC
+  what:   request landing / ATC
+  prompt: line icon representing request landing / ATC, spaceship cockpit control
+  search: "request landing / ATC icon", "atc icon svg"
+
+flight_advanced_hud_toggle.svg
+  label:  Adv HUD
+  what:   advanced HUD toggle
+  prompt: line icon representing advanced HUD toggle, spaceship cockpit control
+  search: "advanced HUD toggle icon", "adv hud icon svg"
+
+flightready.svg
+  label:  Flight ready
+  what:   flight ready / power up ship
+  prompt: line icon representing flight ready / power up ship, spaceship cockpit control
+  search: "flight ready / power up ship icon", "flight ready icon svg"
+
+ifcs_command_toggle.svg
+  label:  Surfaces
+  what:   control surfaces toggle
+  prompt: line icon representing control surfaces toggle, spaceship cockpit control
+  search: "control surfaces toggle icon", "surfaces icon svg"
+
+ifcs_core_toggle.svg
+  label:  IFCS core
+  what:   flight computer core
+  prompt: line icon representing flight computer core, spaceship cockpit control
+  search: "flight computer core icon", "ifcs core icon svg"
+
+ifcs_gravity_compensation_toggle.svg
+  label:  Grav comp
+  what:   gravity compensation
+  prompt: line icon representing gravity compensation, spaceship cockpit control
+  search: "gravity compensation icon", "grav comp icon svg"
+
+ifcs_proximity_assist_toggle.svg
+  label:  Prox
+  what:   proximity assist
+  prompt: line icon representing proximity assist, spaceship cockpit control
+  search: "proximity assist icon", "prox icon svg"
+
+ifcs_reset_gmeter_max.svg
+  label:  Reset G
+  what:   reset G-meter peak
+  prompt: line icon representing reset G-meter peak, spaceship cockpit control
+  search: "reset G-meter peak icon", "reset g icon svg"
+
+ifcs_speed_limiter_toggle.svg
+  label:  Spd limit
+  what:   speed limiter
+  prompt: line icon representing speed limiter, spaceship cockpit control
+  search: "speed limiter icon", "spd limit icon svg"
+
+ifcs_stability_toggle.svg
+  label:  Stability
+  what:   stability assist
+  prompt: line icon representing stability assist, spaceship cockpit control
+  search: "stability assist icon", "stability icon svg"
+
+ifcs_throttle_swap_mode.svg
+  label:  Cruise
+  what:   cruise control / throttle mode
+  prompt: line icon representing cruise control / throttle mode, spaceship cockpit control
+  search: "cruise control / throttle mode icon", "cruise icon svg"
+
+ifcs_toggle_esp.svg
+  label:  ESP
+  what:   enhanced stick precision (ESP)
+  prompt: line icon representing enhanced stick precision (ESP), spaceship cockpit control
+  search: "enhanced stick precision icon", "esp icon svg"
+
+ifcs_toggle_gforce_safety.svg
+  label:  G-Safe
+  what:   G-force safety
+  prompt: line icon representing G-force safety, spaceship cockpit control
+  search: "G-force safety icon", "g-safe icon svg"
+
+ifcs_vector_decoupling_toggle.svg
+  label:  Decouple
+  what:   decoupled mode
+  prompt: line icon representing decoupled mode, spaceship cockpit control
+  search: "decoupled mode icon", "decouple icon svg"
+
+ifcs_wind_compensation_toggle.svg
+  label:  Wind comp
+  what:   wind compensation
+  prompt: line icon representing wind compensation, spaceship cockpit control
+  search: "wind compensation icon", "wind comp icon svg"
+
+invoke_ping.svg
+  label:  Ping
+  what:   radar ping
+  prompt: line icon representing radar ping, spaceship cockpit control
+  search: "radar ping icon", "ping icon svg"
+
+light_amplification_toggle.svg
+  label:  Night vis
+  what:   night vision
+  prompt: line icon representing night vision, spaceship cockpit control
+  search: "night vision icon", "night vis icon svg"
+
+lights.svg
+  label:  Lights
+  what:   headlights
+  prompt: line icon representing headlights, spaceship cockpit control
+  search: "headlights icon", "lights icon svg"
+
+master_mode_set_nav.svg
+  label:  NAV
+  what:   NAV mode
+  prompt: line icon representing NAV mode, spaceship cockpit control
+  search: "NAV mode icon", "nav icon svg"
+
+master_mode_set_scm.svg
+  label:  SCM
+  what:   SCM combat mode
+  prompt: line icon representing SCM combat mode, spaceship cockpit control
+  search: "SCM combat mode icon", "scm icon svg"
+
+master_mode_set_stealth.svg
+  label:  Stealth
+  what:   stealth mode
+  prompt: line icon representing stealth mode, spaceship cockpit control
+  search: "stealth mode icon", "stealth icon svg"
+
+operator_mode_cycle_forward.svg
+  label:  Next mode
+  what:   cycle operator mode (guns/missiles/mining/salvage/scan)
+  prompt: line icon representing cycle operator mode (guns/missiles/mining/salvage/scan), spaceship cockpit control
+  search: "cycle operator mode icon", "next mode icon svg"
+
+power_toggle.svg
+  label:  All power
+  what:   all ship power
+  prompt: line icon representing all ship power, spaceship cockpit control
+  search: "all ship power icon", "all power icon svg"
+
+power_toggle_shields.svg
+  label:  Shields
+  what:   shield power
+  prompt: line icon representing shield power, spaceship cockpit control
+  search: "shield power icon", "shields icon svg"
+
+power_toggle_thrusters.svg
+  label:  Engines
+  what:   engine / thruster power
+  prompt: line icon representing engine / thruster power, spaceship cockpit control
+  search: "engine / thruster power icon", "engines icon svg"
+
+power_toggle_weapons.svg
+  label:  Weapons
+  what:   weapon power
+  prompt: line icon representing weapon power, spaceship cockpit control
+  search: "weapon power icon", "weapons icon svg"
+
+toggle_all_doorlocks.svg
+  label:  Locks
+  what:   lock all doors
+  prompt: line icon representing lock all doors, spaceship cockpit control
+  search: "lock all doors icon", "locks icon svg"
+
+toggle_all_doors.svg
+  label:  Doors
+  what:   open/close all doors
+  prompt: line icon representing open/close all doors, spaceship cockpit control
+  search: "open/close all doors icon", "doors icon svg"
+
+toggle_landing_system.svg
+  label:  Gear
+  what:   landing gear
+  prompt: line icon representing landing gear, spaceship cockpit control
+  search: "landing gear icon", "gear icon svg"
+
+transform_deploy.svg
+  label:  Deploy
+  what:   deploy (wings/arms/tool)
+  prompt: line icon representing deploy (wings/arms/tool), spaceship cockpit control
+  search: "deploy icon", "deploy icon svg"
+
+transform_retract.svg
+  label:  Retract
+  what:   retract (wings/arms/tool)
+  prompt: line icon representing retract (wings/arms/tool), spaceship cockpit control
+  search: "retract icon", "retract icon svg"
+
+vtol_toggle.svg
+  label:  VTOL
+  what:   VTOL thrusters
+  prompt: line icon representing VTOL thrusters, spaceship cockpit control
+  search: "VTOL thrusters icon", "vtol icon svg"
+
+weapon_gimbals_state_toggle.svg
+  label:  Gimbals
+  what:   gimbal lock / fixed weapons
+  prompt: line icon representing gimbal lock / fixed weapons, spaceship cockpit control
+  search: "gimbal lock / fixed weapons icon", "gimbals icon svg"
+
+weapon_pip_combination_type_toggle.svg
+  label:  Pip mode
+  what:   aim pip combine mode
+  prompt: line icon representing aim pip combine mode, spaceship cockpit control
+  search: "aim pip combine mode icon", "pip mode icon svg"
+
+weapon_pip_fade_toggle.svg
+  label:  Pip fade
+  what:   pip fade
+  prompt: line icon representing pip fade, spaceship cockpit control
+  search: "pip fade icon", "pip fade icon svg"
+
+weapon_pip_prec_line_toggle.svg
+  label:  Prec lines
+  what:   precision lines
+  prompt: line icon representing precision lines, spaceship cockpit control
+  search: "precision lines icon", "prec lines icon svg"
+
+weapon_pip_toggle_lead_lag.svg
+  label:  Lead / lag
+  what:   lead / lag pips
+  prompt: line icon representing lead / lag pips, spaceship cockpit control
+  search: "lead / lag pips icon", "lead / lag icon svg"
+
+weapon_staggered_fire_toggle.svg
+  label:  Stagger
+  what:   staggered fire
+  prompt: line icon representing staggered fire, spaceship cockpit control
+  search: "staggered fire icon", "stagger icon svg"
+
+weapon_ui_scale_toggle.svg
+  label:  Magnify
+  what:   weapon UI magnify
+  prompt: line icon representing weapon UI magnify, spaceship cockpit control
+  search: "weapon UI magnify icon", "magnify icon svg"
+
+-- APP / WIDGET ICONS --
+ui_customise.svg
+  what:   Customise (pencil) button, top right
+  prompt: line icon, pencil edit
+  search: "pencil edit icon svg"
+
+ui_settings.svg
+  what:   Settings (gear) button, top right
+  prompt: line icon, gear settings
+  search: "gear settings icon svg"
+
+ui_fullscreen.svg
+  what:   Full screen toggle
+  prompt: line icon, expand fullscreen
+  search: "expand fullscreen icon svg"
+
+ui_lock.svg
+  what:   Lock page to a mode
+  prompt: line icon, padlock
+  search: "padlock icon svg"
+
+ui_page.svg
+  what:   Custom page button
+  prompt: line icon, page tab
+  search: "page tab icon svg"
+
+ui_touch_window.svg
+  what:   Open a touch window
+  prompt: line icon, touchscreen tap
+  search: "touchscreen tap icon svg"
