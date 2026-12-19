@@ -2,25 +2,25 @@
 // "Match my ship" uses the palette of the ship's manufacturer; "One colour" builds one from a colour you pick.
 "use strict";
 
-// Six colours per maker, read from in-game cockpit screenshots where clear ones exist (approximate, not official).
+// Six colours per maker, picked from each maker's lore and ship look (not official CIG colours).
 // a = accent, a2 = second accent, bg = background, panel, line, text. Each can be changed in Settings > Colours.
 const MAKERS = [
-  { id: "drake", name: "Drake Interplanetary", re: /^drak_|drake/i, p: { a: "#c8e26a", a2: "#ffb020", bg: "#0b0c06", panel: "#171a0f", line: "#333a20", text: "#eef2d8" } },
-  { id: "aegis", name: "Aegis Dynamics", re: /^aegs_|aegis/i, p: { a: "#2cc6d0", a2: "#e89a6a", bg: "#060b0e", panel: "#0f181d", line: "#22343c", text: "#dcecef" } },
-  { id: "anvil", name: "Anvil Aerospace", re: /^anvl_|anvil/i, p: { a: "#66d36e", a2: "#5ec4b4", bg: "#060c07", panel: "#0f1a11", line: "#213a26", text: "#dcefdd" } },
-  { id: "rsi", name: "Roberts Space Industries", re: /^rsi_|roberts space/i, p: { a: "#5baef0", a2: "#4fd6b0", bg: "#050a14", panel: "#0d1626", line: "#1e3050", text: "#dfe9f7" } },
-  { id: "origin", name: "Origin Jumpworks", re: /^orig_|origin/i, p: { a: "#6fd6c8", a2: "#e8d3a2", bg: "#080d0d", panel: "#121c1b", line: "#26393a", text: "#e6f3f1" } },
-  { id: "misc", name: "MISC", re: /^misc_|musashi|\bmisc\b/i, p: { a: "#f0b44c", a2: "#62afdd", bg: "#0e0b06", panel: "#1c160d", line: "#3b2e1a", text: "#f5ead3" } },
-  { id: "crusader", name: "Crusader Industries", re: /^crus_|crusader/i, p: { a: "#7fb3e0", a2: "#b8e0ff", bg: "#070c12", panel: "#101a24", line: "#233548", text: "#e2ecf6" } },
-  { id: "cnou", name: "Consolidated Outland", re: /^cnou_|consolidated outland/i, p: { a: "#ff7a3d", a2: "#e8c070", bg: "#0f0a07", panel: "#1c140e", line: "#3b2a1d", text: "#f7e7da" } },
+  { id: "drake", name: "Drake Interplanetary", re: /^drak_|drake/i, p: { a: "#ffb020", a2: "#e8552b", bg: "#0d0b07", panel: "#1a1610", line: "#3a2f1c", text: "#f3e6cc" } },
+  { id: "aegis", name: "Aegis Dynamics", re: /^aegs_|aegis/i, p: { a: "#ff4b3e", a2: "#ff9a3c", bg: "#0b0b0d", panel: "#16171b", line: "#2e3038", text: "#e6e7ea" } },
+  { id: "anvil", name: "Anvil Aerospace", re: /^anvl_|anvil/i, p: { a: "#7fb4e6", a2: "#a3c76d", bg: "#080b0e", panel: "#121820", line: "#26323e", text: "#dce6ef" } },
+  { id: "rsi", name: "Roberts Space Industries", re: /^rsi_|roberts space/i, p: { a: "#4f9dff", a2: "#e6eef8", bg: "#050a14", panel: "#0d1626", line: "#1e3050", text: "#dfe9f7" } },
+  { id: "origin", name: "Origin Jumpworks", re: /^orig_|origin/i, p: { a: "#e8d3a2", a2: "#ffffff", bg: "#0e0d0b", panel: "#1b1916", line: "#3a352c", text: "#f5efe2" } },
+  { id: "misc", name: "MISC", re: /^misc_|musashi|\bmisc\b/i, p: { a: "#3fd0a4", a2: "#ffcf4a", bg: "#061010", panel: "#0e1c1b", line: "#1f3a36", text: "#dcefe9" } },
+  { id: "crusader", name: "Crusader Industries", re: /^crus_|crusader/i, p: { a: "#6fd3ff", a2: "#b8f0ff", bg: "#06101a", panel: "#0f1d2b", line: "#213a52", text: "#e2f0fb" } },
+  { id: "cnou", name: "Consolidated Outland", re: /^cnou_|consolidated outland/i, p: { a: "#ff7a2e", a2: "#ffd166", bg: "#0f0a07", panel: "#1c140e", line: "#3b2a1d", text: "#f7e7da" } },
   { id: "argo", name: "Argo Astronautics", re: /^argo_|\bargo\b/i, p: { a: "#f2b705", a2: "#6c8fb3", bg: "#0c0c08", panel: "#191912", line: "#36362a", text: "#f2f0dc" } },
   { id: "greycat", name: "Greycat Industrial", re: /^grin_|greycat/i, p: { a: "#ffdf3a", a2: "#ff6b2c", bg: "#0d0c06", panel: "#1a1810", line: "#38331f", text: "#f5f0d8" } },
-  { id: "aopoa", name: "Aopoa", re: /^xnaa_|aopoa/i, p: { a: "#ff7b5c", a2: "#8be04e", bg: "#0e0807", panel: "#1b120f", line: "#3a2520", text: "#f6e2dc" } },
-  { id: "gatac", name: "Gatac Manufacture", re: /^gama_|gatac/i, p: { a: "#b67fe4", a2: "#7a86d8", bg: "#0b0812", panel: "#161124", line: "#2f2650", text: "#ece4fb" } },
-  { id: "banu", name: "Banu Souli", re: /^banu_|banu/i, p: { a: "#4ceab7", a2: "#e8b887", bg: "#060e0b", panel: "#0e1c17", line: "#1f3a30", text: "#dff4ec" } },
-  { id: "esperia", name: "Esperia", re: /^espr_|esperia/i, p: { a: "#ff6a4a", a2: "#e0a060", bg: "#0e0807", panel: "#1b110e", line: "#3a231d", text: "#f7e3dc" } },
+  { id: "aopoa", name: "Aopoa", re: /^xnaa_|aopoa/i, p: { a: "#8be04e", a2: "#b07cff", bg: "#080c06", panel: "#121a0f", line: "#283a1f", text: "#e6f3dc" } },
+  { id: "gatac", name: "Gatac Manufacture", re: /^gama_|gatac/i, p: { a: "#5fe0d0", a2: "#d8f36a", bg: "#051010", panel: "#0d1d1c", line: "#1d3a38", text: "#dbf4f1" } },
+  { id: "banu", name: "Banu Souli", re: /^banu_|banu/i, p: { a: "#e0a84a", a2: "#c85a8a", bg: "#0f0b06", panel: "#1d160e", line: "#3d2f1c", text: "#f4e8d3" } },
+  { id: "esperia", name: "Esperia", re: /^espr_|esperia/i, p: { a: "#b77cff", a2: "#4fe0c8", bg: "#0b0812", panel: "#161124", line: "#2f2650", text: "#ece4fb" } },
   { id: "kruger", name: "Kruger Intergalactic", re: /^krig_|kruger/i, p: { a: "#e8eef4", a2: "#ff4a4a", bg: "#0a0b0d", panel: "#15171a", line: "#2d3137", text: "#eef1f4" } },
-  { id: "mirai", name: "Mirai", re: /^mrai_|mirai/i, p: { a: "#3d7ff0", a2: "#3ae0ff", bg: "#060a14", panel: "#0e1526", line: "#1f2f52", text: "#e0e9fb" } },
+  { id: "mirai", name: "Mirai", re: /^mrai_|mirai/i, p: { a: "#ff3f8e", a2: "#3ae0ff", bg: "#0e070b", panel: "#1b0f16", line: "#3b2030", text: "#f8e3ee" } },
   { id: "tumbril", name: "Tumbril Land Systems", re: /^tmbl_|tumbril/i, p: { a: "#c9a85a", a2: "#8fa35a", bg: "#0c0b07", panel: "#18160f", line: "#353022", text: "#efe8d6" } },
   { id: "greys", name: "Grey's Market", re: /^glsn_|grey's market|greys market/i, p: { a: "#c87a4a", a2: "#9aa0a6", bg: "#0c0a09", panel: "#181513", line: "#352e29", text: "#eee4dc" } },
   { id: "vanduul", name: "Vanduul", re: /^vncl_|vanduul/i, p: { a: "#ff2d2d", a2: "#8a8f96", bg: "#0b0606", panel: "#170d0d", line: "#3a1a1a", text: "#f3dede" } },

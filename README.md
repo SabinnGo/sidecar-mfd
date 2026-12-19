@@ -75,7 +75,7 @@ Layouts from earlier versions are carried over: each screen starts with the page
 
 **Settings > Colours** (on the PC) colours the whole page on every screen: backgrounds, panels, lines, buttons, icons and highlights. Green, amber and red keep their meaning (on, caution, warning).
 
-* **Match my ship**: the page takes the palette of the ship's manufacturer: accent, second accent, background, panels, lines and text. The colours were read from in-game cockpit screenshots where clear ones exist (Drake lime-yellow, Anvil green, Aegis cyan, MISC amber and so on); they are approximate, not official. On foot they stay on the last ship you were in. Tap any of a maker's six colours to change it.
+* **Match my ship**: the page takes the palette of the ship's manufacturer: accent, second accent, background, panels, lines and text. The colours follow each maker's lore and ship look (Drake hazard amber, Aegis red on gunmetal, Origin champagne gold and so on); they are not official CIG colours. On foot they stay on the last ship you were in. Tap any of a maker's six colours to change it.
 * **One colour**: one colour everywhere, whatever you fly.
 * Colours are kept in `sidecar-theme.json` next to `SidecarMFD.exe`.
 

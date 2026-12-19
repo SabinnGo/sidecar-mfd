@@ -200,7 +200,7 @@ function coloursPanel() {
     const v = get(S.frame, "vehicle.state");
     const why = t.mode === "fixed" ? "The same colour everywhere, whatever you fly."
       : now.maker && !now.last ? `Now: ${now.maker.name}${v && v.name ? " (" + v.name + ")" : ""}.` : now.maker ? `Now: ${now.maker.name}, the last ship you were in.` : "Now: no ship yet, so the Other colour.";
-    const parts = [h("div", { class: "muted lh", text: "Colours the whole page on every screen: backgrounds, panels, buttons, icons and highlights. Maker colours come from in-game cockpit screens where clear ones exist; they are approximate. Green, amber and red keep meaning on, caution and warning." }), seg,
+    const parts = [h("div", { class: "muted lh", text: "Colours the whole page on every screen: backgrounds, panels, buttons, icons and highlights. Maker colours follow each maker's look; they are not official CIG colours. Green, amber and red keep meaning on, caution and warning." }), seg,
       h("div", { class: "muted lh mt", text: why })];
     if (t.mode === "fixed") {
       parts.push(h("label", { class: "crow mt" }, picker(t.color, (c) => { const x = cur(); x.color = c; save(x); }), h("span", { text: "Colour" }), h("span", { class: "muted", text: t.color })));
