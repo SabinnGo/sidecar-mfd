@@ -235,8 +235,10 @@ async function main() {
     const on = online();
     const hostUp = [...wss.clients].some((ws) => ws.isHost && ws.readyState === 1);
     return { t: "devices", list: Object.values(DB.devices).map((d) => ({ ...publicDevice(d), online: !!on[d.id] })), code: currentCode(),
-      lockedFor: Math.max(0, Math.ceil((PAIR.lockedUntil - Date.now()) / 1000)), urls: linkUrls(), host: hostUp };
+      lockedFor: Math.max(0, Math.ceil((PAIR.lockedUntil - Date.now()) / 1000)), urls: linkUrls(), host: hostUp, update: hostUp ? hostUpdate : null };
   }
+  // Updates are done by the Windows app; the PC page shows its state and sends its buttons on.
+  let hostUpdate = null;
   function sendDevices() { const m = devicesMsg(); const s = JSON.stringify(m); for (const ws of wss.clients) if (ws.local && !ws.isHost && ws.readyState === 1) ws.send(s); }
   function sendYou(id) { const d = DB.devices[id]; if (!d) return; for (const ws of wss.clients) if (ws.deviceId === id) send(ws, { t: "you", device: publicDevice(d) }); }
   // The linking code changes every 10 minutes: keep the PC page current.
@@ -323,6 +325,11 @@ async function main() {
         sendDevices();
       } else if (m.t === "host_closed" && ws.isHost) {
         sendDevices();
+      } else if (m.t === "update_info" && ws.isHost) {
+        const u = m.info && typeof m.info === "object" ? m.info : null;
+        if (u && JSON.stringify(u).length < 4000) { hostUpdate = u; sendDevices(); }
+      } else if (["update_check", "update_install", "update_rollback", "update_auto"].includes(m.t) && ws.local && !ws.isHost) {
+        if (!toHost({ t: m.t, on: !!m.on })) send(ws, { t: "notice", kind: "warn", text: "Updates need SidecarMFD.exe running on this PC." });
       } else if (m.t === "refresh_actions") {
         link.refreshActions();
       } else if (m.t === "set_passphrase" && ws.local && typeof m.passphrase === "string") {

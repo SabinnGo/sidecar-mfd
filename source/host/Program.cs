@@ -34,8 +34,12 @@ namespace SidecarMFD
         static void Main(string[] args)
         {
             ApplicationConfiguration.Initialize();
-            using var mutex = new Mutex(true, "SidecarMFD.SingleInstance", out bool first);
-            if (!first)
+            // After an update or a go-back, the old copy is still closing: wait for it.
+            bool restarted = Array.Exists(args, a => a == "--after-update");
+            using var mutex = new Mutex(false, "SidecarMFD.SingleInstance");
+            bool owned;
+            try { owned = mutex.WaitOne(restarted ? 30000 : 0); } catch (AbandonedMutexException) { owned = true; }
+            if (!owned)
             {
                 // Already running: just show the page.
                 OpenInBrowser();
@@ -44,6 +48,7 @@ namespace SidecarMFD
             try
             {
                 SetupFolders();
+                if (restarted) WaitForPortFree(20);
                 StartServer();
             }
             catch (Exception e)
@@ -52,10 +57,23 @@ namespace SidecarMFD
                 StopServer();
                 return;
             }
-            var app = new TrayApp();
+            var app = new TrayApp(restarted);
             Application.ApplicationExit += (_, _) => StopServer();
             Application.Run(app);
             StopServer();
+        }
+
+        public static readonly Version AppVersion = typeof(Program).Assembly.GetName().Version ?? new Version(0, 0, 0);
+        public static string VersionText => AppVersion.Major + "." + AppVersion.Minor + "." + Math.Max(0, AppVersion.Build);
+
+        static void WaitForPortFree(int seconds)
+        {
+            var until = DateTime.Now.AddSeconds(seconds);
+            while (DateTime.Now < until)
+            {
+                try { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, Port); l.Start(); l.Stop(); return; }
+                catch { Thread.Sleep(300); }
+            }
         }
 
         static void SetupFolders()
@@ -175,6 +193,8 @@ namespace SidecarMFD
     class HostSettings
     {
         public bool OpenBrowserAtStart { get; set; } = true;
+        public bool CheckForUpdates { get; set; } = true;
+        public string NotifiedVersion { get; set; } = "";
         public Dictionary<string, WindowInfo> Windows { get; set; } = new();
         static string FilePath => Path.Combine(Program.DataDir, "sidecar-windows.json");
         public static HostSettings Load()
@@ -200,17 +220,27 @@ namespace SidecarMFD
         bool quitting;
         Task<CoreWebView2Environment> webEnvTask;
 
-        public TrayApp()
+        readonly Updater updater;
+        System.Windows.Forms.Timer checkTimer;
+
+        public TrayApp(bool restarted)
         {
             ui.CreateControl();
+            updater = new Updater();
+            updater.Changed += () => ui.BeginInvoke(OnUpdateChanged);
             Icon icon;
             try { icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { icon = SystemIcons.Application; }
             tray = new NotifyIcon { Icon = icon, Text = Program.Name, Visible = true, ContextMenuStrip = new ContextMenuStrip() };
             tray.ContextMenuStrip.Opening += (_, _) => BuildMenu();
             tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Program.OpenInBrowser(); };
             BuildMenu();
-            if (cfg.OpenBrowserAtStart) Program.OpenInBrowser();
+            if (restarted) tray.ShowBalloonTip(4000, Program.Name, "Now running v" + Program.VersionText + ". Your layouts and screens are kept.", ToolTipIcon.Info);
+            else if (cfg.OpenBrowserAtStart) Program.OpenInBrowser();
             else tray.ShowBalloonTip(4000, Program.Name, "Running. Click the tray icon to open it.", ToolTipIcon.Info);
+            // Look for a new version shortly after start, then every 6 hours.
+            checkTimer = new System.Windows.Forms.Timer { Interval = 15000 };
+            checkTimer.Tick += (_, _) => { checkTimer.Interval = 6 * 3600 * 1000; if (cfg.CheckForUpdates) _ = updater.Check(false); };
+            checkTimer.Start();
             // Touch windows that were open last time come back.
             foreach (var kv in cfg.Windows.Where(k => k.Value.Open).ToList()) OpenPanel(kv.Key, kv.Value.Name);
             _ = Task.Run(() => LinkLoop(stop.Token));
@@ -239,11 +269,53 @@ namespace SidecarMFD
                 }
             }
             m.Items.Add(new ToolStripSeparator());
+            if (updater.Available && !updater.Busy)
+                m.Items.Insert(0, new ToolStripMenuItem("Update to v" + updater.Latest, null, (_, _) => _ = updater.Install(Restart)) { Font = new Font(m.Font, FontStyle.Bold) });
+            var upd = new ToolStripMenuItem("Version " + Program.VersionText + (updater.Busy ? " · " + updater.Status : ""));
+            upd.DropDownItems.Add("Check for updates now", null, (_, _) => _ = updater.Check(true)).Enabled = !updater.Busy;
+            var auto = new ToolStripMenuItem("Check for updates by itself") { Checked = cfg.CheckForUpdates };
+            auto.Click += (_, _) => { cfg.CheckForUpdates = !cfg.CheckForUpdates; cfg.Save(); OnUpdateChanged(); };
+            upd.DropDownItems.Add(auto);
+            if (updater.Previous != null)
+                upd.DropDownItems.Add("Go back to v" + updater.Previous, null, (_, _) => AskRollback()).Enabled = !updater.Busy;
+            upd.DropDownItems.Add("Open the releases page", null, (_, _) => { try { Process.Start(new ProcessStartInfo(Updater.ReleasesPage) { UseShellExecute = true }); } catch { } });
+            m.Items.Add(upd);
             var atStart = new ToolStripMenuItem("Open the browser when Sidecar starts") { Checked = cfg.OpenBrowserAtStart };
             atStart.Click += (_, _) => { cfg.OpenBrowserAtStart = !cfg.OpenBrowserAtStart; cfg.Save(); };
             m.Items.Add(atStart);
             m.Items.Add("Show the log", null, (_, _) => { try { Process.Start(new ProcessStartInfo(Program.LogPath) { UseShellExecute = true }); } catch { } });
             m.Items.Add("Quit " + Program.Name, null, (_, _) => Quit());
+        }
+
+        void OnUpdateChanged()
+        {
+            _ = SendAsync(UpdateInfo());
+            if (updater.Available && !updater.Busy && cfg.NotifiedVersion != updater.Latest)
+            {
+                cfg.NotifiedVersion = updater.Latest; cfg.Save();
+                tray.ShowBalloonTip(6000, Program.Name, "Version " + updater.Latest + " is available. Right-click the tray icon, or open Settings on the Sidecar page, to update.", ToolTipIcon.Info);
+            }
+            if (updater.Error != null) { var e = updater.Error; updater.Error = null; if (updater.Manual) MessageBox.Show(e, Program.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+        object UpdateInfo() => new
+        {
+            t = "update_info",
+            info = new { current = Program.VersionText, latest = updater.Latest, available = updater.Available, busy = updater.Busy, status = updater.Status, previous = updater.Previous, auto = cfg.CheckForUpdates, checkedAt = updater.CheckedAt, @checked = updater.CheckedAt != null },
+        };
+        void AskRollback()
+        {
+            if (MessageBox.Show("Go back to v" + updater.Previous + "? Sidecar restarts. Your layouts and linked screens stay.", Program.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
+                updater.Rollback(Restart);
+        }
+        // Start the new copy, then close this one. The new copy waits until this one is gone.
+        void Restart()
+        {
+            ui.BeginInvoke(() =>
+            {
+                try { Process.Start(new ProcessStartInfo(Environment.ProcessPath, "--after-update") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(Environment.ProcessPath) }); }
+                catch (Exception e) { MessageBox.Show("Couldn't restart Sidecar: " + e.Message + "\n\nStart SidecarMFD.exe again.", Program.Name); }
+                Quit();
+            });
         }
 
         void Quit()
@@ -269,6 +341,7 @@ namespace SidecarMFD
                     await c.ConnectAsync(new Uri("ws://127.0.0.1:" + Program.Port + "/ws"), ct);
                     ws = c;
                     await SendAsync(new { t = "host" });
+                    await SendAsync(UpdateInfo());
                     var buf = new byte[64 * 1024];
                     var sb = new StringBuilder();
                     while (c.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -285,6 +358,10 @@ namespace SidecarMFD
                             var t = root.TryGetProperty("t", out var tv) ? tv.GetString() : null;
                             var id = root.TryGetProperty("id", out var iv) ? iv.GetString() : null;
                             var name = root.TryGetProperty("name", out var nv) ? nv.GetString() : null;
+                            if (t == "update_check") { _ = updater.Check(true, quiet: true); continue; }
+                            if (t == "update_install") { if (updater.Available && !updater.Busy) _ = updater.Install(Restart); continue; }
+                            if (t == "update_rollback") { if (!updater.Busy) ui.BeginInvoke(() => updater.Rollback(Restart)); continue; }
+                            if (t == "update_auto") { var on = root.TryGetProperty("on", out var ov) && ov.ValueKind == JsonValueKind.True; ui.BeginInvoke(() => { cfg.CheckForUpdates = on; cfg.Save(); OnUpdateChanged(); }); continue; }
                             if (id == null || !id.StartsWith("touch-")) continue;
                             if (t == "open") ui.BeginInvoke(() => OpenPanel(id, name));
                             else if (t == "close") ui.BeginInvoke(() => { if (panels.TryGetValue(id, out var p)) p.Close(); });
@@ -350,6 +427,177 @@ namespace SidecarMFD
         }
 
         public void SaveSettings() => cfg.Save();
+    }
+
+    // Finds a newer release on GitHub, downloads it, checks its fingerprint and swaps the .exe.
+    // The previous .exe is kept as SidecarMFD.old.exe so you can go back.
+    class Updater
+    {
+        const string Repo = "SabinnGo/sidecar-mfd";
+        public const string ReleasesPage = "https://github.com/" + Repo + "/releases";
+        const string AssetName = "SidecarMFD.exe";
+        public string Latest, Status = "", Error, CheckedAt;
+        public bool Busy, Manual;
+        string url, sha;
+        long size;
+        public event Action Changed;
+        readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+
+        static string Dir => Path.GetDirectoryName(Environment.ProcessPath);
+        static string OldPath => Path.Combine(Dir, "SidecarMFD.old.exe");
+        static string OldVersionPath => Path.Combine(Dir, "SidecarMFD.old.version");
+        public string Previous
+        {
+            get
+            {
+                if (!File.Exists(OldPath)) return null;
+                try { var v = File.ReadAllText(OldVersionPath).Trim(); return v.Length > 0 && v.Length < 20 ? v : "previous"; } catch { return "previous"; }
+            }
+        }
+
+        public Updater()
+        {
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("SidecarMFD-updater/" + Program.VersionText);
+        }
+
+        static Version Parse(string tag)
+        {
+            var t = (tag ?? "").Trim().TrimStart('v', 'V');
+            var cut = t.IndexOfAny(new[] { '-', '+', ' ' });
+            if (cut > 0) t = t[..cut];
+            return Version.TryParse(t.Contains('.') ? t : t + ".0", out var v) ? v : null;
+        }
+        public bool Available
+        {
+            get
+            {
+                var l = Parse(Latest);
+                var c = new Version(Program.AppVersion.Major, Program.AppVersion.Minor, Math.Max(0, Program.AppVersion.Build));
+                if (l == null || url == null || sha == null) return false;
+                return new Version(l.Major, l.Minor, Math.Max(0, l.Build)) > c;
+            }
+        }
+
+        void Set(string status) { Status = status; Changed?.Invoke(); }
+
+        public async Task Check(bool manual, bool quiet = false)
+        {
+            if (Busy) return;
+            Busy = true; Manual = manual && !quiet; Set("Checking for updates…");
+            try
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + Repo + "/releases/latest");
+                req.Headers.Accept.ParseAdd("application/vnd.github+json");
+                using var res = await http.SendAsync(req);
+                CheckedAt = DateTime.Now.ToString("HH:mm");
+                if ((int)res.StatusCode == 404) { Latest = null; url = sha = null; Busy = false; Set("No release on GitHub yet."); return; }
+                res.EnsureSuccessStatusCode();
+                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                var root = doc.RootElement;
+                Latest = root.GetProperty("tag_name").GetString()?.Trim().TrimStart('v', 'V');
+                url = sha = null; size = 0;
+                string shaUrl = null;
+                foreach (var a in root.GetProperty("assets").EnumerateArray())
+                {
+                    var name = a.GetProperty("name").GetString();
+                    if (string.Equals(name, AssetName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        url = a.GetProperty("browser_download_url").GetString();
+                        size = a.GetProperty("size").GetInt64();
+                        // GitHub gives each upload a SHA-256 fingerprint.
+                        if (a.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String && d.GetString().StartsWith("sha256:")) sha = d.GetString()[7..].ToLowerInvariant();
+                    }
+                    else if (string.Equals(name, AssetName + ".sha256", StringComparison.OrdinalIgnoreCase)) shaUrl = a.GetProperty("browser_download_url").GetString();
+                }
+                if (url != null && sha == null && shaUrl != null)
+                {
+                    var txt = (await http.GetStringAsync(shaUrl)).Trim().Split(' ', '\t', '\n')[0].ToLowerInvariant();
+                    if (txt.Length == 64) sha = txt;
+                }
+                Busy = false;
+                if (url == null) Set("The newest release (v" + Latest + ") has no SidecarMFD.exe download yet.");
+                else if (sha == null) Set("The newest release has no fingerprint, so it can't be checked. Download it from the releases page instead.");
+                else Set(Available ? "v" + Latest + " is ready to install." : "You have the newest version (checked " + CheckedAt + ").");
+            }
+            catch (Exception e)
+            {
+                Busy = false;
+                Error = manual && !quiet ? "Couldn't check for updates: " + e.Message : null;
+                Set("Couldn't check for updates: " + e.Message);
+            }
+        }
+
+        public async Task Install(Action restart)
+        {
+            if (Busy || !Available) return;
+            Busy = true; Manual = true;
+            var dir = Dir;
+            var cur = Environment.ProcessPath;
+            var tmp = Path.Combine(dir, "SidecarMFD.download");
+            try
+            {
+                Set("Downloading v" + Latest + "…");
+                using (var res = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+                {
+                    res.EnsureSuccessStatusCode();
+                    using var src = await res.Content.ReadAsStreamAsync();
+                    using var dst = File.Create(tmp);
+                    var buf = new byte[1 << 16];
+                    long got = 0; int n, lastPct = -1;
+                    while ((n = await src.ReadAsync(buf)) > 0)
+                    {
+                        await dst.WriteAsync(buf.AsMemory(0, n));
+                        got += n;
+                        var pct = size > 0 ? (int)(got * 100 / size) : 0;
+                        if (pct / 5 != lastPct / 5) { lastPct = pct; Set("Downloading v" + Latest + "… " + pct + "%"); }
+                    }
+                }
+                Set("Checking the download…");
+                string hash;
+                using (var f = File.OpenRead(tmp)) hash = Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant();
+                if (hash != sha || (size > 0 && new FileInfo(tmp).Length != size))
+                    throw new Exception("the download doesn't match its fingerprint, so it wasn't installed.");
+                // Windows lets a running program's file be renamed, not replaced: move this one aside.
+                Set("Installing v" + Latest + "…");
+                if (File.Exists(OldPath)) File.Delete(OldPath);
+                File.Move(cur, OldPath);
+                try { File.Move(tmp, cur); }
+                catch { File.Move(OldPath, cur); throw; }
+                try { File.WriteAllText(OldVersionPath, Program.VersionText); } catch { }
+                Set("Restarting…");
+                restart();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Fail(tmp, "Sidecar can't write to its folder (" + dir + "). Move SidecarMFD.exe to a folder you own, or download the new version from the releases page.");
+            }
+            catch (Exception e) { Fail(tmp, "The update didn't install: " + e.Message + " Your current version is unchanged."); }
+        }
+
+        public void Rollback(Action restart)
+        {
+            if (Busy || !File.Exists(OldPath)) return;
+            var cur = Environment.ProcessPath;
+            var swap = Path.Combine(Dir, "SidecarMFD.swap.exe");
+            var prev = Previous;
+            try
+            {
+                Busy = true; Set("Going back to v" + prev + "…");
+                if (File.Exists(swap)) File.Delete(swap);
+                File.Move(cur, swap);
+                try { File.Move(OldPath, cur); } catch { File.Move(swap, cur); throw; }
+                File.Move(swap, OldPath);   // so you can go forward again
+                try { File.WriteAllText(OldVersionPath, Program.VersionText); } catch { }
+                restart();
+            }
+            catch (Exception e) { Busy = false; Error = "Couldn't go back: " + e.Message; Set(Error); }
+        }
+
+        void Fail(string tmp, string msg)
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            Busy = false; Error = msg; Set(msg);
+        }
     }
 
     // A window that you can tap without it ever becoming the active window,

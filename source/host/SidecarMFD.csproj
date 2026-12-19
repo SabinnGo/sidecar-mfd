@@ -16,7 +16,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>Sidecar MFD</Product>
     <Description>Unofficial Star Citizen second screen. Not made or endorsed by Cloud Imperium Games.</Description>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>

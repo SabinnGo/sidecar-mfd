@@ -108,6 +108,15 @@ const send = (b, m) => b.ws.send(JSON.stringify(m));
   ok(!!cl, "closing a touch window goes to the Windows app");
   ok(!host.msgs.some((m) => m.t === "frame"), "the Windows app gets no game data once it says it is the app");
 
+  // Updates: the Windows app reports its state, the PC page's buttons go to it.
+  send(host, { t: "update_info", info: { current: "2.1.0", latest: "2.2.0", available: true, busy: false, status: "ready", previous: "2.0.0", auto: true } });
+  const du = await pc.wait("devices", (m) => m.update && m.update.latest === "2.2.0");
+  ok(du.update.available === true, "PC page sees that an update is available");
+  send(pc, { t: "update_install" });
+  ok(!!(await host.wait("update_install")), "Update button goes to the Windows app");
+  send(pc, { t: "update_auto", on: false });
+  ok((await host.wait("update_auto")).on === false, "auto-check switch goes to the Windows app");
+
   // Layouts: old shape refused, new one saved and sent to everyone.
   send(pc, { t: "save_layout", layout: { screens: {} } });
   const r1 = await pc.wait("layout_result");

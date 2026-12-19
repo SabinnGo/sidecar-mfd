@@ -182,7 +182,8 @@ function settingsTab() {
   } });
   const about = panel("About");
   about.body.append(h("div", { class: "muted lh", text: "Sidecar MFD reads telemetry from your own game through the app on your PC and keeps it on your home network. It sends a game action only when you press a button. Unofficial fan tool, not made or endorsed by Cloud Imperium Games." }));
-  return { el: h("div", { class: "scr scroll" }, S.local && !PANEL_ID ? push(linkPanel()) : null, h("div", { class: "cols" }, conn.el, prefs.el, dp.el, about.el)), parts };
+  const pcOnly = S.local && !PANEL_ID;
+  return { el: h("div", { class: "scr scroll" }, pcOnly ? push(linkPanel()) : null, h("div", { class: "cols" }, conn.el, pcOnly ? push(updatePanel()) : null, prefs.el, dp.el, about.el)), parts };
 }
 
 // Shown on the PC: the 4-digit code that links a phone or tablet, and the touch window button.
@@ -209,6 +210,29 @@ function linkPanel() {
         h("p", { class: "muted", text: "Choose what each screen shows in Customise." })));
   };
   return { el: p.el, update() { const k = [S.linkCode, S.linkLocked, S.host, (S.linkUrls || []).join()].join("|"); if (k !== seen) { seen = k; draw(); } } };
+}
+// Shown on the PC: this version, a newer one on GitHub, and the buttons to update or go back.
+function updatePanel() {
+  const p = panel("Updates");
+  const box = h("div");
+  p.body.append(box);
+  let seen = null;
+  const draw = () => {
+    const u = S.update;
+    if (!S.host || !u) { box.replaceChildren(h("div", { class: "muted lh", text: "Updates are done by SidecarMFD.exe. Start it on this PC to check for a new version." })); return; }
+    const latest = u.latest ? (u.available ? "v" + u.latest + " is available" : "v" + u.latest + " · up to date") : u.checked ? "No release found yet" : "Not checked yet";
+    box.replaceChildren(
+            h("div", { class: "row" }, h("span", { text: "This version" }), h("b", { text: "v" + u.current })),
+      h("div", { class: "row" }, h("span", { text: "Latest on GitHub" }), h("b", { text: latest })),
+      u.status ? h("div", { class: "muted lh mt", text: u.status }) : null,
+      h("div", { class: "toolbar mt" },
+        u.available ? h("button", { class: "btn primary", text: "Update to v" + u.latest, disabled: !!u.busy, onclick: () => send({ t: "update_install" }) }) : null,
+        h("button", { class: "btn", text: "Check now", disabled: !!u.busy, onclick: () => send({ t: "update_check" }) }),
+        u.previous ? h("button", { class: "btn", text: "Go back to v" + u.previous, disabled: !!u.busy, onclick: () => { if (confirm("Go back to v" + u.previous + "? Sidecar restarts. Your layouts and linked screens stay.")) send({ t: "update_rollback" }); } }) : null),
+      h("button", { class: "btn wide mt", text: "Check for updates by itself: " + (u.auto ? "On" : "Off"), onclick: () => send({ t: "update_auto", on: !u.auto }) }),
+      h("div", { class: "muted small mt", text: "Updating keeps your layouts, linked phones and touch windows. Sidecar restarts by itself, and screens reconnect." }));
+  };
+  return { el: p.el, update() { const k = S.host + JSON.stringify(S.update); if (k !== seen) { seen = k; draw(); } } };
 }
 function demoButton() {
   const b = h("button", { class: "btn" });
@@ -360,7 +384,7 @@ async function connect() {
       case "sample": S.history.push(m.s); if (S.history.length > 3600) S.history.splice(0, S.history.length - 3600); break;
       case "frame": S.frame = m.f; watchFrame(m.f); break;
       case "you": S.me = m.device; render(); break;
-      case "devices": S.devices = m.list; S.linkCode = m.code; S.linkLocked = m.lockedFor; S.linkUrls = m.urls; S.host = m.host; render(); break;
+      case "devices": S.devices = m.list; S.linkCode = m.code; S.linkLocked = m.lockedFor; S.linkUrls = m.urls; S.host = m.host; S.update = m.update || null; render(); break;
       case "notice": toast(m.text, m.kind || "", 6000); break;
       case "event": { const e = EVENT_TEXT[m.type]; if (e && S.notices) toast(e[0], e[1]); break; }
       case "trigger_result": { const r = S.pending.get(m.id); if (r) { S.pending.delete(m.id); r(m); } break; }

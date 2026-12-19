@@ -33,6 +33,15 @@ Nothing to install. You need only **`SidecarMFD.exe`**.
 
 To stop, right-click the tray icon and choose **Quit Sidecar MFD**. Click the tray icon to open the page again.
 
+### Updates
+
+Sidecar checks the [releases page](https://github.com/SabinnGo/sidecar-mfd/releases) when it starts and every 6 hours. When there's a new version, the tray shows a notice and **Settings > Updates** on the PC page shows **Update to vX**. One click downloads it, checks its SHA-256 fingerprint against GitHub's, swaps `SidecarMFD.exe`, and restarts Sidecar. Touch windows come back and phones reconnect by themselves.
+
+* Nothing to redo: layouts, linked screens and touch window positions live in `sidecar-layout.json`, `sidecar-devices.json` and `sidecar-windows.json`, which updates don't touch.
+* The previous version is kept as `SidecarMFD.old.exe`. **Go back to vX** (Settings, or the tray menu under Version) switches back, and you can switch forward again the same way.
+* You can turn off automatic checks there too, and check by hand with **Check now**.
+* To publish a new version: build it, then make a GitHub release tagged `vX.Y.Z` (higher than the current one) with `SidecarMFD.exe` attached.
+
 ### Link a phone or tablet
 
 1. Put it on the same Wi-Fi as the PC and open the address shown in **Settings** on the PC page (for example `http://192.168.1.20:8090`).
@@ -113,7 +122,7 @@ You don't need these. The server inside accepts them when run from source (`node
 
 ## Download
 
-Get `SidecarMFD.exe` from the [Releases page](https://github.com/SabinnGo/sidecar-mfd/releases/latest). Double-click it, nothing to install.
+Get `SidecarMFD.exe` from the [Releases page](https://github.com/SabinnGo/sidecar-mfd/releases/latest). Double-click it, nothing to install. Each release must be tagged `vX.Y.Z` and include an asset named exactly `SidecarMFD.exe`, because the built-in updater looks for that.
 
 ## Licence
 
