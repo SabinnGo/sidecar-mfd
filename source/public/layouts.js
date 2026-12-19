@@ -23,6 +23,7 @@ function defaultLayouts(legacy) {
   const A = (screen, group, fallback, extra) => ({ ...legacyActions(legacy, screen, group, fallback), ...(extra || {}) });
   const P = (screen, name, w) => (legacyPanel(legacy, screen, name) ? w : null);
   const L = (id, name, rows, widgets) => ({ id, name, rows, widgets: widgets.filter(Boolean) });
+  const footMine = legacyActions(legacy, "foot", "mine", null);
   return {
     version: 2,
     profile: { combat: "combat", quantum: "quantum", station: "station", turret: "turret", foot: "foot", standby: "standby" },
@@ -55,10 +56,11 @@ function defaultLayouts(legacy) {
         P("turret", "you", wdg("you", 8, 9, 4, 3)),
       ]),
       L("foot", "On foot", 12, [
-        P("foot", "vitals", wdg("vitals", 0, 0, 4, 8)),
-        P("foot", "where", wdg("where", 4, 0, 4, 8)),
-        P("foot", "contract", wdg("contract", 8, 0, 4, 8)),
-        wdg("buttons", 0, 8, 12, 4, A("foot", "mine", acts("v_invoke_ping"), { cols: 6 }), "My buttons"),
+        // No buttons by default on foot; buttons carried over from the first version keep their row.
+        P("foot", "vitals", wdg("vitals", 0, 0, 4, footMine ? 8 : 12)),
+        P("foot", "where", wdg("where", 4, 0, 4, footMine ? 8 : 12)),
+        P("foot", "contract", wdg("contract", 8, 0, 4, footMine ? 8 : 12)),
+        footMine ? wdg("buttons", 0, 8, 12, 4, { ...footMine, cols: 6 }, "My buttons") : null,
       ]),
       L("standby", "Menu / standby", 12, [
         wdg("status", 0, 0, 6, 7),

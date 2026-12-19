@@ -64,7 +64,11 @@ function renderTop(screen, detected) {
   setText($("scr"), (S.tab === "main" ? (picked ? picked.name : screenName(screen)) : { settings: "Settings", customise: "Customise" }[S.tab]).toUpperCase());
   const lockBtn = $("lock");
   lockBtn.hidden = S.tab !== "main";
-  setText(lockBtn, S.lock === "auto" ? "AUTO ▾" : "LOCKED ▾");
+  const lockKey = S.lock === "auto" ? "a" : "l";
+  if (lockBtn.dataset.k !== lockKey) {
+    lockBtn.dataset.k = lockKey;
+    lockBtn.replaceChildren(...(lockKey === "a" ? ["AUTO ▾"] : [iconEl("ui_lock", "cur"), "LOCKED ▾"]));
+  }
   lockBtn.classList.toggle("locked", S.lock !== "auto");
   const v = get(f, "vehicle.state"), st = get(f, "actor.state") || {};
   setText($("ship"), v ? [v.name || v.class_name, st.seat_name].filter(Boolean).join(" · ") : st.player_name || "");
@@ -76,11 +80,12 @@ function renderTop(screen, detected) {
   if (!seg.hidden) {
     if (seg.dataset.ids !== ids.join()) {
       seg.dataset.ids = ids.join();
-      seg.replaceChildren(...ids.map((id) => h("button", { "data-s": id, onclick: () => setLock(S.lock === id ? "auto" : id) })));
+      seg.replaceChildren(...ids.map((id) => h("button", { "data-s": id, onclick: () => setLock(S.lock === id ? "auto" : id) },
+        id.startsWith("page:") ? iconEl("ui_page", "cur") : null, h("span", { class: "t" }))));
     }
     for (const b of seg.children) {
       const id = b.dataset.s, pg = id.startsWith("page:") ? manual.find((p) => "page:" + p.id === id) : null;
-      setText(b, (pg ? pg.name : id === "station" ? STATION_MODES[st.operator_mode] || "Mining" : SCREENS[id]).toUpperCase());
+      setText(b.querySelector(".t"), (pg ? pg.name : id === "station" ? STATION_MODES[st.operator_mode] || "Mining" : SCREENS[id]).toUpperCase());
       const on = pg ? S.lock === id : !picked && id === screen;
       const c = (on ? "on" : "") + (S.lock !== "auto" && id === detected ? " det" : "");
       if (b.className !== c) b.className = c;
@@ -165,7 +170,7 @@ function linkPanel() {
       h("div", { class: "link-step" },
         h("div", { class: "h2", text: "Touch screen on this PC" }),
         h("p", { text: "A touch window shows Sidecar on a second screen of this PC without taking focus from the game. You can open as many as you like." }),
-        h("button", { class: "btn primary", text: "＋ Open a touch window", disabled: !S.host, onclick: () => send({ t: "open_window" }) }),
+        h("button", { class: "btn primary", disabled: !S.host, onclick: () => send({ t: "open_window" }) }, iconEl("ui_touch_window", "cur"), " Open a touch window"),
         S.host ? null : h("p", { class: "muted", text: "Needs SidecarMFD.exe running on this PC." }),
         h("p", { class: "muted", text: "Choose what each screen shows in Customise." })));
   };

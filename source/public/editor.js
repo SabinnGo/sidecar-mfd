@@ -127,7 +127,7 @@ function customiseTab() {
     }
     items.push(item("template", null, "New screens", "what a newly linked screen starts with"));
     items.push(h("div", { class: "scr-add", onclick: () => { if (!S.host) return toast("Touch windows need SidecarMFD.exe running on this PC.", "warn"); send({ t: "open_window" }); } },
-      h("b", { class: "plus", text: "＋" }), h("span", { text: "Open a touch window" }), S.host ? null : h("small", { class: "muted", text: "needs SidecarMFD.exe" })));
+      iconEl("ui_touch_window", "plus"), h("span", { text: "Open a touch window" }), S.host ? null : h("small", { class: "muted", text: "needs SidecarMFD.exe" })));
     items.push(h("div", { class: "scr-add linkc" }, h("span", { text: "Link a phone or tablet" }),
       S.linkLocked ? h("small", { class: "muted", text: "Too many wrong codes. Wait " + S.linkLocked + " s." }) : h("span", { class: "code", text: S.linkCode || "····" }),
       h("small", { class: "muted", text: S.linkUrls && S.linkUrls[0] ? "open " + S.linkUrls[0].replace("http://", "") : "same Wi-Fi as this PC" })));

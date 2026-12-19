@@ -347,3 +347,8 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
 .crow.now { color:var(--cyan); font-weight:600; }
 .cpick { width:34px; height:26px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; flex:none; }
 .cpick::-webkit-color-swatch-wrapper { padding:2px; } .cpick::-webkit-color-swatch { border:none; border-radius:4px; }
+
+/* Small UI icons inside buttons */
+.lock .ico, .seg button .ico { width:14px; height:14px; margin-right:6px; vertical-align:-2px; }
+.btn .ico { width:18px; height:18px; margin-right:4px; vertical-align:-4px; }
+.ico.plus { width:30px; height:30px; display:block; margin:0 auto 6px; }
