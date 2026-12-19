@@ -137,7 +137,9 @@ function settingsTab() {
   parts.push({ update() { if (hostSeen !== HOSTWIN) { hostSeen = HOSTWIN; drawHost(); } } });
   const awakeBtn = toggle("Keep the screen awake", "awake");
   awakeBtn.addEventListener("click", () => { if (S.awake) wakeOn(); else wakeOff(); });
-  prefs.body.append(h("div", { class: "list" }, awakeBtn, toggle("Vibrate on press", "vibrate"), toggle("Pop-ups (deaths, contract updates)", "notices"),
+  const awakeNote = h("div", { class: "muted small" });
+  parts.push({ update() { const w = wakeState(); setText(awakeNote, w === "on" ? "The screen stays on while this page is open." : w === "waiting" ? "Tap anywhere once to start keeping the screen on." : "The screen sleeps as usual."); } });
+  prefs.body.append(h("div", { class: "list" }, awakeBtn, awakeNote, toggle("Vibrate on press", "vibrate"), toggle("Pop-ups (deaths, contract updates)", "notices"),
     PANEL_ID ? null : h("button", { class: "btn wide", text: "Full screen", onclick: fullScreen }),
     S.local ? null : h("button", { class: "btn wide", text: "Unlink this device", onclick: () => { if (confirm("Unlink this device? You'll need a new code from the PC to link it again.")) { store.set("token", null); location.reload(); } } })), hostBtns);
   const dp = panel("Game performance"), drows = h("div", { class: "list" });
@@ -412,8 +414,8 @@ function fullScreen() {
 }
 
 // Keep the screen awake while Sidecar is open. Phones and tablets open the page over plain http on
-// the home network, where the Wake Lock API isn't offered, so a tiny silent video loops instead
-// (it needs one tap first, like any media). Off on the PC itself unless you turn it on.
+// the home network, where the Wake Lock API isn't offered, so a silent, invisible video loops instead
+// (some browsers need one tap first, like any media). Off on the PC itself unless you turn it on.
 let wakeLock = null, wakeVideo = null;
 async function wakeOn() {
   if (!S.awake || document.visibilityState !== "visible") return;
@@ -422,7 +424,9 @@ async function wakeOn() {
   }
   if (!wakeVideo) {
     wakeVideo = h("video", { muted: true, loop: true, playsinline: true, "webkit-playsinline": true, "aria-hidden": "true",
-      style: "position:fixed;width:1px;height:1px;opacity:0.01;left:0;bottom:0;pointer-events:none" },
+      // Chrome keeps the screen on for a playing video only if it covers at least 20% of the view and
+      // is mostly on screen, so it fills the screen behind the page (hidden under the page's background).
+      style: "position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:-1;opacity:0;pointer-events:none" },
       h("source", { src: "awake.webm", type: "video/webm" }), h("source", { src: "awake.mp4", type: "video/mp4" }));
     wakeVideo.muted = true;
     document.body.append(wakeVideo);
@@ -433,8 +437,14 @@ function wakeOff() {
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   if (wakeVideo) wakeVideo.pause();
 }
+function wakeState() {
+  if (!S.awake) return "off";
+  if (wakeLock && !wakeLock.released) return "on";
+  return wakeVideo && !wakeVideo.paused ? "on" : "waiting";
+}
 function keepAwake() {
   document.addEventListener("visibilitychange", wakeOn);
+  setInterval(wakeOn, 15000); // restart it if the browser paused it
   for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener(ev, wakeOn, { capture: true, passive: true });
   wakeOn();
 }
