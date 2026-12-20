@@ -116,6 +116,42 @@ function renderTop(screen, detected) {
   addonTop();
   setHtml($("pills"), pills.map(([t, c]) => `<span class="pill ${c}">${esc(t)}</span>`).join(""));
 }
+// ================================================================ stats bar (on top of every page)
+// The game reports the shard but not its region; the region is read from the shard's name when it says.
+const REGIONS = [[/\buse\d|us-?east/i, "US East"], [/\busw\d|us-?west/i, "US West"], [/\beuw\d|eu-?west/i, "EU West"], [/\beuc\d|eu-?central/i, "EU Central"],
+  [/\beun\d|eu-?north/i, "EU North"], [/\bapse2|sydney|australia/i, "Australia"], [/\bapse1|singapore/i, "Asia"], [/\bapne\d|tokyo/i, "Japan"], [/\bsae\d|sa-?east/i, "South America"], [/\bcac\d|canada/i, "Canada"]];
+function shardRegion(...names) {
+  const t = names.filter(Boolean).join(" ").replace(/_/g, " ");
+  const r = REGIONS.find(([re]) => re.test(t));
+  return r ? r[1] : "";
+}
+const SB = {};
+function statBar(f) {
+  const el = $("statbar");
+  const show = S.tab === "main" && S.statbar && !document.body.classList.contains("editing");
+  if (el.hidden === show) { el.hidden = !show; }
+  if (!show) return;
+  if (!SB.fps) {
+    const item = (k, label) => { SB[k] = h("b"); return h("span", { class: "sbi" }, h("span", { class: "k", text: label }), SB[k]); };
+    SB.extra = h("span", { class: "sbx" });
+    el.replaceChildren(item("fps", "FPS"), item("sfps", "SERVER FPS"), item("ping", "PING"), item("shard", "SHARD"), item("region", "REGION"), SB.extra);
+  }
+  const d = dbg();
+  const num = (k, v, good, warn, high, dec) => { setText(SB[k], v == null ? "—" : fmt.num(v, dec)); setCls(SB[k], v == null ? "" : (high ? v >= good : v <= good) ? "cg" : (high ? v >= warn : v <= warn) ? "cy" : "cr"); };
+  num("fps", d && d.fps, 60, 30, true, 0);
+  num("sfps", d && d.server && d.server.fps, 25, 10, true, 1);
+  num("ping", d && d.network && d.network.ping_ms, 80, 150, false, 0);
+  setText(SB.shard, (d && (d.shard_name || d.shard_id)) || "—");
+  const reg = d ? shardRegion(d.shard_id, d.shard_name) : "";
+  SB.region.parentNode.hidden = !reg; setText(SB.region, reg);
+  // The space left over: the most serious warning, else quantum travel, else the tracked contract's objective.
+  const w = warnings(f), q = get(f, "vehicle.state.quantum_travel"), c = trackedDetails();
+  let x = "", xc = "";
+  if (w.length) { x = w[0].t + (w[0].v ? " " + w[0].v : "") + (w.length > 1 ? "  +" + (w.length - 1) : ""); xc = w[0].c === "r" ? "sbw r" : "sbw a"; }
+  else if (q && /TRAVELING/.test(q.state)) x = "Quantum" + (q.destination ? " → " + q.destination.display_name : "") + " · " + fmt.duration(q.eta_seconds);
+  else if (c) x = c.current_objective ? c.current_objective.text : c.title;
+  setText(SB.extra, x); setCls(SB.extra, "sbx" + (xc ? " " + xc : ""));
+}
 function setLock(v) { S.lock = v; store.set("lock", v); render(); }
 function openLockMenu() {
   const o = $("overlay");
@@ -157,7 +193,7 @@ function settingsTab() {
   awakeBtn.addEventListener("click", () => { if (S.awake) wakeOn(); else wakeOff(); });
   const awakeNote = h("div", { class: "muted small" });
   parts.push({ update() { const w = wakeState(); setText(awakeNote, w === "on" ? "The screen stays on while this page is open." : w === "waiting" ? "Tap anywhere once to start keeping the screen on." : "The screen sleeps as usual."); } });
-  prefs.body.append(h("div", { class: "list" }, awakeBtn, awakeNote, toggle("Vibrate on press", "vibrate"), toggle("Pop-ups (deaths, contract updates)", "notices"),
+  prefs.body.append(h("div", { class: "list" }, awakeBtn, awakeNote, toggle("Vibrate on press", "vibrate"), toggle("Pop-ups (deaths, contract updates)", "notices"), toggle("Stats bar on top of every page", "statbar"),
     PANEL_ID ? null : h("button", { class: "btn wide", text: "Full screen", onclick: fullScreen }),
     S.local ? null : h("button", { class: "btn wide", text: "Unlink this device", onclick: () => { if (confirm("Unlink this device? You'll need a new code from the PC to link it again.")) { store.set("token", null); location.reload(); } } })), hostBtns);
   const dp = panel("Game performance"), drows = h("div", { class: "list" });
@@ -304,6 +340,7 @@ function render() {
   const lockPage = S.lock.startsWith("page:");
   const screen = S.lock === "auto" || lockPage || detected === "standby" ? detected : S.lock;
   renderTop(screen, detected);
+  statBar(S.frame);
   if (S.tab === "customise" && (!S.local || PANEL_ID)) S.tab = "main";
   $("edit").hidden = !S.local || !!PANEL_ID;
   $("edit").classList.toggle("on", S.tab === "customise");

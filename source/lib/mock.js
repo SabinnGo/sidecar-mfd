@@ -26,7 +26,7 @@ const ACTIONS = [
   ["v_weapon_pip_prec_line_toggle", "spaceship_weapons"], ["v_weapon_ui_scale_toggle", "spaceship_weapons"],
 ];
 
-const SCENES = ["on_foot", "flight", "quantum", "turret", "mining", "eva"];
+const SCENES = ["on_foot", "flight", "quantum", "turret", "copilot", "mining", "eva"];
 
 function createMockState() {
   return {
@@ -80,7 +80,7 @@ function buildFrame(seq, t, scene, S, sceneT) {
     : scene === "eva" ? [["Stanton", "Stanton"], ["Stanton1", "Hurston"]]
     : [["Stanton", "Stanton"], ["Stanton2", "Crusader"]];
   const seated = !["on_foot", "eva"].includes(scene);
-  const crewRole = scene === "turret" ? "ACTOR_CREW_ROLE_GUNNER" : scene === "mining" ? "ACTOR_CREW_ROLE_CREW" : seated ? "ACTOR_CREW_ROLE_PILOT" : "ACTOR_CREW_ROLE_UNSPECIFIED";
+  const crewRole = scene === "turret" ? "ACTOR_CREW_ROLE_GUNNER" : scene === "mining" || scene === "copilot" ? "ACTOR_CREW_ROLE_CREW" : seated ? "ACTOR_CREW_ROLE_PILOT" : "ACTOR_CREW_ROLE_UNSPECIFIED";
   const f = {
     header: { sequence: seq, game_time_unix_ms: now },
     game: { state: "GAME_STATE_IN_GAME", menu_open: false, game_mode: "SC_Default",
@@ -95,7 +95,7 @@ function buildFrame(seq, t, scene, S, sceneT) {
       state: {
         locomotion: scene === "on_foot" ? "ACTOR_LOCOMOTION_STATE_ON_FOOT" : scene === "eva" ? "ACTOR_LOCOMOTION_STATE_EVA" : "ACTOR_LOCOMOTION_STATE_SEATED",
         crew_role: crewRole,
-        seat_name: seated ? (scene === "turret" ? "Top Turret" : scene === "mining" ? "Mining Operator" : "Pilot Seat") : "",
+        seat_name: seated ? (scene === "turret" ? "Top Turret" : scene === "mining" ? "Mining Operator" : scene === "copilot" ? "Co-Pilot Seat" : "Pilot Seat") : "",
         uec_balance: 1284550, crime_stat: 0, player_name: "MockPilot",
         location: { hierarchy: location.map(([id, display_name]) => ({ id, display_name })),
           jurisdiction: { id: "crusader", display_name: "Crusader Industries" }, armistice_zone: scene === "on_foot" },

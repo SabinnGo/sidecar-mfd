@@ -2,8 +2,8 @@
 // and drawing a layout on the grid.
 "use strict";
 
-const MODES = ["combat", "quantum", "station", "turret", "foot", "standby"];
-const MODE_NAMES = { combat: "Combat", quantum: "Quantum", station: "Mining / salvage", turret: "Turret", foot: "On foot", standby: "Menu / not connected" };
+const MODES = ["combat", "quantum", "station", "turret", "crew", "foot", "standby"];
+const MODE_NAMES = { combat: "Combat", quantum: "Quantum", station: "Mining / salvage", turret: "Turret", crew: "Crew seat", foot: "On foot", standby: "Menu / not connected" };
 const COLS = 24; // grid columns; layouts from before v2.2 used 12 and are doubled when read
 
 const acts = (...a) => ({ actions: a.map((x) => ({ a: x })) });
@@ -26,7 +26,7 @@ function defaultLayouts(legacy) {
   const footMine = legacyActions(legacy, "foot", "mine", null);
   return {
     version: 2,
-    profile: { combat: "combat", quantum: "quantum", station: "station", turret: "turret", foot: "foot", standby: "standby" },
+    profile: { combat: "combat", quantum: "quantum", station: "station", turret: "turret", crew: "crew", foot: "foot", standby: "standby" },
     layouts: [
       L("combat", "Combat", 12, [
         wdg("buttons", 0, 0, 9, 3, A("combat", "flight", acts("v_flightready", "v_atc_request", "v_toggle_landing_system", "v_vtol_toggle", "v_lights", "v_toggle_all_doors", "v_toggle_all_doorlocks", "@master"), { cols: 8 }), "Flight"),
@@ -58,6 +58,12 @@ function defaultLayouts(legacy) {
         P("turret", "defence", wdg("defence", 8, 3, 4, 4)),
         wdg("warnings", 8, 7, 4, 2, { shape: "h" }),
         P("turret", "you", wdg("you", 8, 9, 4, 3)),
+      ]),
+      L("crew", "Crew seat", 12, [
+        wdg("buttons", 0, 0, 6, 5, acts("v_enter_remote_turret_1", "v_enter_remote_turret_2", "v_enter_remote_turret_3"), "Remote turrets"),
+        wdg("buttons", 0, 5, 6, 7, { ...acts("v_power_toggle_shields", "v_power_toggle_weapons", "v_power_toggle_thrusters", "v_power_toggle", "v_invoke_ping", "v_light_amplification_toggle"), cols: 3 }, "Power & systems"),
+        wdg("guns", 6, 0, 3, 4), wdg("defence", 6, 4, 3, 8),
+        wdg("warnings", 9, 0, 3, 6), wdg("ship", 9, 6, 3, 6),
       ]),
       L("foot", "On foot", 12, [
         // No buttons by default on foot; buttons carried over from the first version keep their row.
@@ -132,11 +138,17 @@ function myPages() { return isV3(S.layout) ? pagesOf(S.layout, S.me) : pagesFrom
 // Which page shows: a page picked by hand, else the page for the game mode.
 function pageFor(pages, mode, lock) {
   if (lock && lock.startsWith("page:")) { const p = pages.find((x) => x.id === lock.slice(5)); if (p) return p; }
-  return pages.find((p) => p.show === mode) || pages.find((p) => p.show === "standby") || pages[0] || { id: "none", name: "Empty", show: mode, rows: 24, widgets: [] };
+  return pages.find((p) => p.show === mode) || builtinPage(mode) || pages.find((p) => p.show === "standby") || pages[0] || { id: "none", name: "Empty", show: mode, rows: 24, widgets: [] };
+}
+// The built-in page for a game mode, for screens saved before that mode existed (the Crew seat page in 2.7.6).
+const BUILTIN = {};
+function builtinPage(mode) {
+  if (!BUILTIN[mode]) { const l = findLayout(defaultLayouts(null), mode); BUILTIN[mode] = l ? pageFrom(l, mode) : null; }
+  return BUILTIN[mode];
 }
 // Every game mode has a page; add empty ones for any that are missing.
 function completePages(pages) {
-  for (const m of MODES) if (!pages.some((p) => p.show === m)) pages.push({ id: uid(), name: MODE_NAMES[m], show: m, rows: 24, widgets: [] });
+  for (const m of MODES) if (!pages.some((p) => p.show === m)) { const b = builtinPage(m); pages.push(b ? { ...clone(b), id: uid() } : { id: uid(), name: MODE_NAMES[m], show: m, rows: 24, widgets: [] }); }
   return pages;
 }
 
@@ -245,8 +257,10 @@ function makeSimple(body, def, c, card, sub) {
 // opts: { width, height } of the area, editing, selected, onPointer(e, wd, card, resize)
 function drawLayout(host, layout, opts = {}) {
   const tiles = [];
-  const gap = opts.gap != null ? opts.gap : 10;
   const rows = Math.max(1, layout.rows || 24);
+  // Smaller gaps on a short screen, so every row still fits (rows are at least 12 px tall).
+  let gap = opts.gap != null ? opts.gap : 10;
+  if (!opts.editing && opts.height > 0 && rows > 1) gap = Math.max(3, Math.min(gap, Math.floor((opts.height - 14 * rows) / (rows - 1))));
   const used = Math.max(rows, ...layout.widgets.map((w) => w.y + w.h));
   const narrow = !opts.editing && isNarrow(opts.width);
   const grid = h("div", { class: "lgrid" + (narrow ? " stack" : "") });

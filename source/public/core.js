@@ -18,6 +18,7 @@ const S = {
   vibrate: store.get("vibrate", true),
   awake: store.get("awake", !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)),
   notices: store.get("notices", true),
+  statbar: store.get("statbar", true),
   token: null, reqId: 0, pending: new Map(),
   me: null, devices: null, linkCode: null, host: false,
   addons: null,
@@ -62,7 +63,7 @@ function level(v, good, warn, high) {
 const COLORS = { g: "#4be08a", y: "#ffb347", r: "#ff5a5a", d: "#7c93a3", blue: "#39d0ff" };
 
 // ================================================================ screens
-const SCREENS = { combat: "Combat", quantum: "Quantum", station: "Station", turret: "Turret", foot: "On foot", standby: "Standby" };
+const SCREENS = { combat: "Combat", quantum: "Quantum", station: "Station", turret: "Turret", crew: "Crew seat", foot: "On foot", standby: "Standby" };
 const STATION_MODES = { ACTOR_OPERATOR_MODE_MINING: "Mining", ACTOR_OPERATOR_MODE_SALVAGE: "Salvage", ACTOR_OPERATOR_MODE_SCANNING: "Scanning", ACTOR_OPERATOR_MODE_MISSILE: "Missiles", ACTOR_OPERATOR_MODE_REFUEL: "Refuel" };
 
 function detectScreen(f) {
@@ -70,12 +71,24 @@ function detectScreen(f) {
   const st = f.actor.state || {};
   if (st.locomotion !== "ACTOR_LOCOMOTION_STATE_SEATED") return "foot";
   if (f.turret || st.crew_role === "ACTOR_CREW_ROLE_GUNNER" || st.operator_mode === "ACTOR_OPERATOR_MODE_TURRET") return "turret";
-  if (STATION_MODES[st.operator_mode] || !f.vehicle) return "station";
+  if (STATION_MODES[st.operator_mode]) return "station";
+  const kind = seatKind(st);
+  if (kind === "turret") return "turret";
+  // Every seat that isn't the pilot's (co-pilot, weapons, remote turrets, engineering…) gets the Crew seat page.
+  if (kind !== "pilot" || !f.vehicle) return "crew";
   const qt = get(f, "vehicle.state.quantum_travel.state") || "";
   if (/ALIGNING|TRAVELING/.test(qt)) return "quantum";
   if (get(f, "vehicle.state.master_mode.mode") === "VEHICLE_MASTER_MODE_NAVIGATION") return "quantum";
-  if (st.crew_role === "ACTOR_CREW_ROLE_PILOT") return "combat";
-  return "station";
+  return "combat";
+}
+// What kind of seat this is, from its name first ("Co-Pilot Seat", "Turret"…), else the role the game gives it.
+function seatKind(st) {
+  const n = String(st.seat_name || "").toLowerCase().replace(/[_\-\s]+/g, "");
+  if (/copilot|secondpilot/.test(n)) return "crew";
+  if (/pilot|driver|helm/.test(n)) return "pilot";
+  if (/turret|gunner|gun/.test(n)) return "turret";
+  if (n) return st.crew_role === "ACTOR_CREW_ROLE_PILOT" && !/engineer|weapon|crew|station|operator|copilot/.test(n) ? "pilot" : "crew";
+  return st.crew_role === "ACTOR_CREW_ROLE_PILOT" ? "pilot" : st.crew_role === "ACTOR_CREW_ROLE_GUNNER" ? "turret" : "crew";
 }
 
 // ================================================================ actions and button states

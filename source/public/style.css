@@ -489,3 +489,13 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
 .gal-g { margin:22px 0 6px; font-size:15px; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); }
 .gal-h { margin:14px 0 6px; } .gal-h b { font-size:16px; }
 .gal-band { position:relative; }
+
+/* ---------------- Stats bar ---------------- */
+.statbar { flex:none; display:flex; align-items:center; gap:22px; margin:var(--gap) var(--gap) 0; padding:6px 14px; min-height:34px; background:var(--panel, #111816); border:1px solid var(--line); border-radius:10px; font-size:14px; white-space:nowrap; overflow:hidden; }
+.statbar[hidden] { display:none; }
+.statbar .sbi { display:flex; align-items:baseline; gap:6px; } .statbar .k { color:var(--dim); font-size:10px; letter-spacing:.16em; }
+.statbar b { font-weight:700; font-size:16px; } .statbar .cg { color:var(--green); } .statbar .cy { color:var(--amber); } .statbar .cr { color:var(--red); }
+.statbar .sbx { margin-left:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--dim); font-size:13px; }
+.statbar .sbx.sbw { font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:3px 10px; border-radius:7px; }
+.statbar .sbx.r { background:#3a1213; color:#ff8a8a; border:1px solid #a33; } .statbar .sbx.a { background:#33260d; color:#ffc35c; border:1px solid #a87a1e; }
+@media (max-width: 700px) { .statbar { gap:12px; font-size:12px; } .statbar b { font-size:14px; } }
