@@ -170,6 +170,9 @@ function shapeSize(def, shape, simple) {
 }
 // Contents fill their card: the largest size (zoom) at which everything still fits the card, up to 2.4×,
 // times the card's own text size. Simple versions and wheels size themselves to the box instead.
+// Last size per widget, kept across redraws (page switches, banners, the browser bar showing or hiding)
+// so a redrawn card starts at the size it had instead of jumping to 1 and back.
+const ZOOMS = new Map();
 function zoomCard(card) {
   const wd = card._wd, def = wd && W[wd.type], zin = card._zin;
   if (!def || !zin) return;
@@ -195,7 +198,7 @@ function zoomCard(card) {
     };
     // Keep the size it has while it still fits and the best size is only a little bigger: numbers that
     // change as you play must not make the text jump up and down.
-    const cur = card._k;
+    const cur = card._k || ZOOMS.get(wd.id);
     let lo = 0.5, hi = 2.4;
     if (cur && fits(cur)) lo = cur;
     if (fits(hi)) lo = hi;
@@ -204,7 +207,7 @@ function zoomCard(card) {
     k = cur && lo >= cur && lo - cur < 0.15 ? cur : lo;
     zin.style.zoom = before;
   }
-  card._k = k;
+  card._k = k; ZOOMS.set(wd.id, k);
   const z = Math.round(k * t * 20) / 20;
   if (own && isSimple(wd)) { if (zin.style.zoom) zin.style.zoom = ""; return; }
   if (card._z !== z) { card._z = z; zin.style.zoom = z === 1 ? "" : String(z); }
@@ -253,6 +256,9 @@ function drawLayout(host, layout, opts = {}) {
     const zin = h("div", { class: "zin" }, h("div", { class: "h" }, h("span", { class: "ttl", text: widgetTitle(wd) }), sub), body);
     const card = h("section", { class: "panel wd wd-" + wd.type + " shape-" + shape + (simple ? " simple" : "") + (def.round ? " round" : "") + (opts.selected === wd.id ? " sel" : "") }, zin);
     card._zin = zin;
+    // Start at the size this widget had last time; it is checked again once the card is on screen.
+    const z0 = !simple && !def.round && ZOOMS.get(wd.id);
+    if (z0 && !narrow) { card._k = z0; const z = Math.round(z0 * textSize(wd) * 20) / 20; card._z = z; if (z !== 1) zin.style.zoom = String(z); }
     if (narrow) card.style.minHeight = Math.max(90, wd.h * 44) + "px";
     else { card.style.gridColumn = `${wd.x + 1} / span ${wd.w}`; card.style.gridRow = `${wd.y + 1} / span ${wd.h}`; }
     card._wd = wd;
