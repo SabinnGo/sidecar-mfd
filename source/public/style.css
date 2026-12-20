@@ -384,20 +384,11 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
 .panel.wd.compact { padding:6px 8px; border-radius:10px; }
 .panel.wd.compact .h { margin-bottom:5px; font-size:10px; }
 .panel.wd.compact .etabs { gap:4px; margin-bottom:5px; } .panel.wd.compact .etabs button { padding:4px 9px; font-size:12px; }
-/* A thin widget puts its side-by-side parts one under the other. */
-.panel.wd .pb { container-type:inline-size; }
-@container (max-width: 300px) {
-  .pair { grid-template-columns:1fr; }
-  .trio { flex-direction:column; gap:6px; }
-  .bar { grid-template-columns:64px 1fr 42px; }
-  .pf .comp { grid-template-columns:1fr; }
-  .etabs button .ico + span { display:none; }
-  .etabs button { padding:6px 9px; }
-}
-@container (max-width: 200px) {
-  .sh { font-size:13px; }
-  .bar { grid-template-columns:1fr; gap:2px; }
-}
+/* Side by side or one under the other is set by the widget's shape (Vertical stacks), never by its width:
+   a layout that changed with the width fought the fit-to-box sizing and flipped back and forth. */
+.wd .pf .comp { grid-template-columns:1fr; }
+.shape-h .pf .comp { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.shape-v .pf .comp { grid-template-columns:1fr; }
 
 /* ---------------- Addons ---------------- */
 .addon-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 0; border-bottom:1px solid var(--line); }
@@ -478,3 +469,5 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
    size) stays put while a banner flashes on and off. */
 #banners { position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top) + 56px); z-index:30; pointer-events:none; }
 #banners .banner { opacity:.94; box-shadow:0 4px 14px #0008; }
+/* A gauge never gets squeezed to a sliver: if it would, the card's contents are drawn smaller instead. */
+.bar .tr { min-width:60px; }

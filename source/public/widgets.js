@@ -227,9 +227,20 @@ function btnStyle(wd, c) { const st = c._style || (wd && wd.opts && wd.opts.styl
 // Columns for the widget's shape: one for a vertical strip, all in one row for a horizontal strip.
 function btnCols(wd, c, n) { const sh = shapeOf(wd); return sh === "v" ? 1 : sh === "h" ? Math.max(1, Math.min(12, n)) : c.cols; }
 const BTN_SIMPLE = { _style: "compact", icons: false };
+// Fewer columns when the card itself is thin. This uses the card's width on screen, which the text size
+// does not change, so it can't flip back and forth.
+function btnFitCols(card, grid, style, cols) {
+  card._preFit = () => {
+    const w = card.clientWidth - 24;
+    const n = Math.max(1, Math.min(cols, Math.floor((w + 8) / (BTN_MIN[style] + 8))));
+    const v = `repeat(${n}, minmax(0, 1fr))`;
+    if (grid.style.gridTemplateColumns !== v) grid.style.gridTemplateColumns = v;
+  };
+}
 function btnGrid(style, cols) {
   cols = clamp(cols, 1, 12);
-  return h("div", { class: "g " + style + (style === "compact" ? " small" : ""), style: `grid-template-columns:repeat(auto-fill, minmax(max(${BTN_MIN[style]}px, calc((100% - ${(cols - 1) * 8}px) / ${cols})), 1fr))` });
+  // A fixed number of columns: the fit-to-box sizing makes the buttons smaller in a thin widget instead.
+  return h("div", { class: "g " + style + (style === "compact" ? " small" : ""), style: `grid-template-columns:repeat(${cols}, minmax(0, 1fr))` });
 }
 const styleOpt = { k: "style", label: "Style", type: "select", options: BTN_STYLES, labels: BTN_STYLE_LABELS, def: "box" };
 
@@ -245,7 +256,9 @@ W.buttons = {
   simpleCfg: BTN_SIMPLE,
   make(body, c, card, sub) {
     const specs = (card._wd && card._wd.opts && card._wd.opts.actions) || [];
-    const grid = btnGrid(btnStyle(card._wd, c), btnCols(card._wd, c, specs.reduce((a, s) => a + (s.w === 2 ? 2 : 1), 0)));
+    const bcols = clamp(btnCols(card._wd, c, specs.reduce((a, s) => a + (s.w === 2 ? 2 : 1), 0)), 1, 12);
+    const grid = btnGrid(btnStyle(card._wd, c), bcols);
+    btnFitCols(card, grid, btnStyle(card._wd, c), bcols);
     const empty = h("div", { class: "empty" });
     const btns = specs.map((sp) => actionButton(sp, { icon: c.icons }));
     add(grid, btns.map((b) => b.el));
@@ -282,7 +295,9 @@ W.emotes = {
     let cur = store.get(key, groups[0][0]);
     if (!groups.some(([k]) => k === cur)) cur = groups[0][0];
     const nMax = Math.max(...groups.map(([, , l]) => l.length));
-    const grid = btnGrid(style, btnCols(card._wd, c, c.show === "all" ? 34 : nMax));
+    const ecols = clamp(btnCols(card._wd, c, c.show === "all" ? 34 : nMax), 1, 12);
+    const grid = btnGrid(style, ecols);
+    btnFitCols(card, grid, style, ecols);
     const empty = h("div", { class: "empty" });
     let btns = [];
     const fill = () => {

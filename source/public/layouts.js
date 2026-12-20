@@ -168,14 +168,17 @@ function shapeSize(def, shape, simple) {
   const w = def.w * 2, hh = def.h * 2;
   return shape === "v" ? [Math.max(3, Math.ceil(w / 2)), Math.min(24, Math.ceil(hh * 1.6))] : shape === "h" ? [Math.min(24, w * 2), Math.max(3, Math.ceil(hh / 2))] : [w, hh];
 }
-// Contents fill their card: the largest size (zoom) at which everything still fits the card, up to 2.4×,
+// Contents fill their card: the largest size (zoom) at which everything still fits the card, up to 1.4×,
 // times the card's own text size. Simple versions and wheels size themselves to the box instead.
 // Last size per widget, kept across redraws (page switches, banners, the browser bar showing or hiding)
 // so a redrawn card starts at the size it had instead of jumping to 1 and back.
 const ZOOMS = new Map();
+// What a card shows, as a short signature: which of its parts are on screen.
+function shownSig(pb) { let n = 0, v = 0; for (const e of pb.querySelectorAll("*")) { n++; if (e.offsetParent !== null) v++; } return n + ":" + v; }
 function zoomCard(card) {
   const wd = card._wd, def = wd && W[wd.type], zin = card._zin;
   if (!def || !zin) return;
+  if (card._preFit) card._preFit();
   const t = textSize(wd);
   let k = 1;
   const own = def.round || (isSimple(wd) && !!def.simple);
@@ -192,14 +195,16 @@ function zoomCard(card) {
     const boxes = [...card.querySelectorAll(".pb, .pb *")].filter((e) => !(e instanceof SVGElement) && e.tagName !== "CANVAS" && getComputedStyle(e).display !== "inline");
     const fits = (z) => {
       zin.style.zoom = String(z);
-      if (zin.getBoundingClientRect().height > availH + 1 || zin.scrollWidth > zin.clientWidth + 1) return false;
+      if (zin.getBoundingClientRect().height > availH * 0.92 || zin.scrollWidth > zin.clientWidth + 1) return false;
       for (const e of boxes) if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) return false;
       return true;
     };
     // Keep the size it has while it still fits and the best size is only a little bigger: numbers that
     // change as you play must not make the text jump up and down.
     const cur = card._k || ZOOMS.get(wd.id);
-    let lo = 0.5, hi = 2.4;
+    // Up to 1.4× normal size, filling at most 92% of the card, so text is not oversized and a small change in
+    // the contents does not tip it over.
+    let lo = 0.5, hi = 1.4;
     if (cur && fits(cur)) lo = cur;
     if (fits(hi)) lo = hi;
     else for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
@@ -208,6 +213,7 @@ function zoomCard(card) {
     zin.style.zoom = before;
   }
   card._k = k; ZOOMS.set(wd.id, k);
+  const pb0 = zin.querySelector(".pb"); if (pb0) card._sig = shownSig(pb0);
   const z = Math.round(k * t * 20) / 20;
   if (own && isSimple(wd)) { if (zin.style.zoom) zin.style.zoom = ""; return; }
   if (card._z !== z) { card._z = z; zin.style.zoom = z === 1 ? "" : String(z); }
@@ -286,8 +292,19 @@ function drawLayout(host, layout, opts = {}) {
   if (!narrow) {
     grid._ro = new ResizeObserver((entries) => { for (const e of entries) zoomCard(e.target); });
     for (const t of tiles) grid._ro.observe(t.card);
-    // Contents change as the game sends data (a message becomes a list, a list grows): fit again now and then.
-    grid._fit = setInterval(() => { if (!grid.isConnected) return clearInterval(grid._fit); if (document.visibilityState === "visible") for (const t of tiles) zoomCard(t.card); }, 1500);
+    // Contents change as the game sends data. A card is fitted again only when what it shows changes
+    // (parts appear or disappear), or it no longer fits; never just because a number changed.
+    grid._fit = setInterval(() => {
+      if (!grid.isConnected) return clearInterval(grid._fit);
+      if (document.visibilityState !== "visible") return;
+      for (const t of tiles) {
+        const c = t.card, pb = c._zin && c._zin.querySelector(".pb");
+        if (!pb || c.classList.contains("simple") || c.classList.contains("round")) continue;
+        const sig = shownSig(pb);
+        const over = pb.scrollHeight > pb.clientHeight + 2 || pb.scrollWidth > pb.clientWidth + 2;
+        if (over || sig !== c._sig) zoomCard(c);
+      }
+    }, 1500);
   }
   // Fits every card now. Call it once the layout is on the page and has its data, before it is drawn,
   // so a new page never shows its cards at the wrong size first.
