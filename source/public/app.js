@@ -31,25 +31,43 @@ function mainTab(page) {
   return { el: wrap, fit: r.fit, parts: r.tiles.map((t) => ({ update: (f) => { try { t.upd(f); } catch (e) { console.error(e); } } })) };
 }
 
-// ================================================================ banners (only while something is wrong)
-function banners(f) {
-  const out = [];
-  if (!f) return out;
-  const a = get(f, "vehicle.state.annunciators") || {};
-  if (/MAJOR/.test(a.misl || "")) out.push(["▲ MISSILE INCOMING", "red"]);
-  if (/MAJOR/.test(a.hit || "")) out.push(["TAKING HITS", "red"]);
-  if (f.vehicle) {
-    const fuel = get(f, "vehicle.state.flight.instruments.hydrogen_fuel"), hull = get(f, "vehicle.state.health");
-    if (hull != null && hull < 0.3) out.push(["HULL CRITICAL", "red"]);
-    if (fuel != null && fuel < 0.15) out.push(["LOW HYDROGEN FUEL", "amb"]);
+// ================================================================ all widgets
+// Every widget in every version and shape, live, on one scrolling page, to see which ones earn their place.
+const GALLERY_TYPES = [
+  ["Buttons & emotes", ["buttons", "emotes", "wheel"]],
+  ["Game info", ["warnings", "defence", "ship", "qt", "op", "guns", "you", "vitals", "where", "contract", "status"]],
+  ["Performance", ["client", "vram", "network", "server", "history", "components", "shard", "value"]],
+];
+// Where each version sits in a 24-column band, 9 rows high: Full on the left, Simple on the right.
+const GALLERY_SLOTS = [
+  ["Full", "sq", 0, 0, 5, 9], ["Full", "v", 5, 0, 3, 9], ["Full", "h", 8, 0, 9, 4],
+  ["Simple", "h", 8, 5, 9, 4], ["Simple", "sq", 17, 0, 4, 5], ["Simple", "v", 21, 0, 3, 9],
+];
+const SHAPE_NAME = { sq: "Square", v: "Vertical", h: "Horizontal" };
+function galleryTab() {
+  const m = $("main");
+  const w = m.clientWidth - 2 * parseFloat(getComputedStyle(m).paddingLeft || 0) - 14;
+  const rows = 9, gap = 8, rowH = w < 900 ? 24 : 32, hh = rows * rowH + (rows - 1) * gap;
+  const el = h("div", { class: "scr scroll gal" }, h("p", { class: "muted", text: "Every widget in every version and shape, with live data. Full versions are on the left, Simple versions on the right. Tell Claude which ones to drop." }));
+  const tiles = [], fits = [];
+  let n = 0;
+  const groups = [...GALLERY_TYPES, ...ADDON.groups];
+  for (const [g, types] of groups) {
+    el.append(h("h2", { class: "gal-g", text: g }));
+    for (const t of types) {
+      const def = W[t];
+      if (!def) continue;
+      n++;
+      const opts = t === "buttons" ? { ...acts("v_ifcs_vector_decoupling_toggle", "v_ifcs_speed_limiter_toggle", "v_ifcs_proximity_assist_toggle", "v_lights", "v_power_toggle", "v_invoke_ping"), cols: 3 } : t === "wheel" ? { group: "all" } : {};
+      const slots = def.round ? [["Full", "sq", 0, 0, 5, 9]] : GALLERY_SLOTS.filter(([v]) => v === "Full" || hasSimple(def));
+      const widgets = slots.map(([v, sh, x, y, ww, h2], i) => ({ id: "gal:" + t + ":" + i, type: t, x, y, w: ww, h: h2, opts: { ...opts, shape: sh, simple: v === "Simple" }, title: def.round ? def.name : v + " · " + SHAPE_NAME[sh] }));
+      const host = h("div", { class: "gal-band", style: `height:${hh}px` });
+      el.append(h("div", { class: "gal-h" }, h("b", { text: n + ". " + def.name }), h("span", { class: "muted small", text: " " + (def.about || "") })), host);
+      const r = drawLayout(host, { rows, widgets }, { width: w, height: hh, gap });
+      tiles.push(...r.tiles); if (r.fit) fits.push(r.fit);
+    }
   }
-  const v = get(f, "actor.vitals") || {};
-  if (ratio(v.health) != null && ratio(v.health) < 0.3) out.push(["LOW HEALTH", "red"]);
-  if (ratio(v.oxygen) != null && ratio(v.oxygen) < 0.25) out.push(["LOW OXYGEN", "red"]);
-  if (v.intoxication_level >= 3) out.push(["OVERDOSE", "red"]);
-  if (ratio(v.thirst) != null && ratio(v.thirst) < 0.15) out.push(["THIRSTY · DRINK SOON", "amb"]);
-  if (ratio(v.hunger) != null && ratio(v.hunger) < 0.15) out.push(["HUNGRY · EAT SOON", "amb"]);
-  return out.slice(0, 2);
+  return { el, fit: () => fits.forEach((f) => f()), parts: tiles.map((t) => ({ update: (f) => { try { t.upd(f); } catch (e) { console.error(e); } } })) };
 }
 
 // ================================================================ top bar
@@ -61,7 +79,7 @@ function renderTop(screen, detected) {
   const f = S.frame;
   const pages = myPages(), manual = pages.filter((p) => p.show === "manual");
   const picked = S.lock.startsWith("page:") ? pages.find((p) => p.id === S.lock.slice(5)) : null;
-  setText($("scr"), (S.tab === "main" ? (picked ? picked.name : screenName(screen)) : { settings: "Settings", customise: "Customise" }[S.tab]).toUpperCase());
+  setText($("scr"), (S.tab === "main" ? (picked ? picked.name : screenName(screen)) : { settings: "Settings", customise: "Customise", gallery: "All widgets" }[S.tab]).toUpperCase());
   const lockBtn = $("lock");
   lockBtn.hidden = S.tab !== "main";
   const lockKey = S.lock === "auto" ? "a" : "l";
@@ -72,10 +90,10 @@ function renderTop(screen, detected) {
   lockBtn.classList.toggle("locked", S.lock !== "auto");
   const v = get(f, "vehicle.state"), st = get(f, "actor.state") || {};
   setText($("ship"), v ? [v.name || v.class_name, st.seat_name].filter(Boolean).join(" · ") : st.player_name || "");
-  // Page switch: ship pages follow the ship's mode, your own pages show when you tap them.
-  // Tap the lit one again to go back to following the game.
-  const seg = $("seg"), ship = ["combat", "quantum", "station"];
-  const ids = [...(ship.includes(screen) || ship.includes(detected) ? ship : []), ...manual.map((p) => "page:" + p.id)];
+  // Your own pages show as buttons when you tap them; tap the lit one again to go back to following the game.
+  // The Combat / Quantum / Mining switch was taken out: those pages follow the ship's mode by themselves.
+  const seg = $("seg");
+  const ids = manual.map((p) => "page:" + p.id);
   seg.hidden = !(S.tab === "main" && ids.length);
   if (!seg.hidden) {
     if (seg.dataset.ids !== ids.join()) {
@@ -97,7 +115,6 @@ function renderTop(screen, detected) {
   if (v && v.master_mode) pills.push([fmt.word(v.master_mode.mode, "VEHICLE_MASTER_MODE_") + (v.master_mode.spooled ? " · spooled" : " · spooling"), "i"]);
   addonTop();
   setHtml($("pills"), pills.map(([t, c]) => `<span class="pill ${c}">${esc(t)}</span>`).join(""));
-  setHtml($("banners"), (S.tab === "main" ? banners(f) : []).map(([t, c]) => `<div class="banner ${c}">${esc(t)}</div>`).join(""));
 }
 function setLock(v) { S.lock = v; store.set("lock", v); render(); }
 function openLockMenu() {
@@ -291,6 +308,7 @@ function render() {
   $("edit").hidden = !S.local || !!PANEL_ID;
   $("edit").classList.toggle("on", S.tab === "customise");
   $("set").classList.toggle("on", S.tab === "settings");
+  $("gal").classList.toggle("on", S.tab === "gallery");
   document.body.classList.toggle("pc", S.local && !PANEL_ID);
   document.body.classList.toggle("touchwin", !!PANEL_ID);
   document.body.classList.toggle("editing", S.tab === "customise");
@@ -300,10 +318,10 @@ function render() {
   if (S.tab === "main") {
     page = pageFor(myPages(), screen, S.lock);
     key = ["main", screen, page.id, S.layoutRev, JSON.stringify(S.me && S.me.id), m.clientWidth, m.clientHeight, S.local].join(":");
-  }
+  } else if (S.tab === "gallery") key = "gallery:" + m.clientWidth;
   let fresh = false;
   if (key !== current.key) {
-    const obj = S.tab === "main" ? mainTab(page) : S.tab === "customise" ? customiseTab() : settingsTab();
+    const obj = S.tab === "main" ? mainTab(page) : S.tab === "customise" ? customiseTab() : S.tab === "gallery" ? galleryTab() : settingsTab();
     current = { key, parts: obj.parts, fit: obj.fit };
     m.replaceChildren(obj.el);
     fresh = true;
@@ -472,6 +490,7 @@ setInterval(render, 1000); // timers keep moving when frames stop
   if (PANEL_ID) S.tab = "main";
   $("edit").addEventListener("click", () => { S.tab = S.tab === "customise" ? "main" : "customise"; render(); });
   $("set").addEventListener("click", () => { S.tab = S.tab === "settings" ? "main" : "settings"; render(); });
+  $("gal").addEventListener("click", () => { S.tab = S.tab === "gallery" ? "main" : "gallery"; render(); });
   $("lock").addEventListener("click", openLockMenu);
   $("scr").addEventListener("click", () => { if (S.tab === "main") openLockMenu(); });
   $("fs").addEventListener("click", fullScreen);

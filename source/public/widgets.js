@@ -216,6 +216,30 @@ for (const [k, [name, about, w, hh]] of Object.entries(PANEL_WIDGETS)) {
   W[k] = { name, about, w, h: hh, opts: [], simple: PANEL_SIMPLE[k], make: (body, c, card, sub) => { const p = PANELS[k]({ body, sub, card }); return (f) => p.update(f); } };
 }
 
+// ================================================================ warnings
+// Every active warning in one place, instead of banners over the page. Red before amber.
+W.warnings = {
+  name: "Warnings", about: "Missile, hits, hull, fuel, health, oxygen… red first", w: 4, h: 4,
+  opts: [{ k: "clear", label: "Show “All clear” when there are none", type: "bool", def: true }],
+  simple(f) {
+    const l = warnings(f), top = l[0];
+    return { k: "Warnings", v: top ? top.t : "All clear", word: true, cls: !top ? "g" : top.c === "r" ? "r" : "y", s: l.length > 1 ? "+" + (l.length - 1) + " more" : "", alert: !!top && top.c === "r" };
+  },
+  make(body, c, card, sub) {
+    const list = h("div", { class: "warns" }), clear = h("div", { class: "wclear" }, h("i"), h("span", { text: "All clear" }));
+    add(body, list, clear);
+    let sig = null;
+    return (f) => {
+      const l = warnings(f), k = l.map((w) => w.t + w.c + (w.v || "")).join("|");
+      clear.hidden = !!l.length || !c.clear;
+      setText(sub, l.length > 1 ? String(l.length) : "");
+      if (k === sig) return;
+      sig = k;
+      list.replaceChildren(...l.map((w) => h("div", { class: "warn " + w.c }, h("span", { class: "dot" }), h("span", { class: "wt", text: w.t }), w.v ? h("span", { class: "wv", text: w.v }) : null)));
+    };
+  },
+};
+
 // ================================================================ buttons
 // Button styles: box (tile, icon above the name), line (a list, icon beside the name), compact (small, tight).
 const BTN_STYLES = ["box", "line", "compact"];

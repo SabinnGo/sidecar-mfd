@@ -110,13 +110,11 @@ const EMOTE_ICON = Object.fromEntries(EMOTE_GROUPS.map(([g, , , i]) => [g, i]));
 const EMOTE_GROUP_OF = new Map(EMOTE_GROUPS.flatMap(([g, , l]) => l.map((e) => ["emote_" + e, g])));
 function actionLabel(name) { return LABELS[name] || (/^emote_/.test(name) ? name.slice(6).replace(/^\w/, (c) => c.toUpperCase()) : null) || name.replace(/^v_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); }
 
-const onOff = (v, on = "on", off = "off") => (v == null ? {} : { cls: v ? "on" : "off", sub: v ? on : off });
-const avail = (a, invert = false) => {
-  if (!a) return {};
-  if (!a.enabled) return { hide: true }; // not fitted on this ship
-  const v = invert ? !a.active : a.active;
-  return { cls: v ? "on" : "off", sub: v ? "on" : "off" };
-};
+// On and off show only as the line under the button, so the text under the name is left out.
+const onOff = (v) => (v == null ? {} : { cls: v ? "on" : "off" });
+// A flight assist. In the game "enabled" follows the switch (it goes false when you turn the assist off)
+// and "active" is whether it is acting right now, so the button stays and shows enabled as on or off.
+const avail = (a) => (!a ? {} : { cls: a.enabled || a.active ? "on" : "off" });
 const dep = (v) => {
   if (!v) return { hide: true };
   const w = fmt.word(v, "VEHICLE_COMPONENT_DEPLOYMENT_STATE_").toLowerCase();
@@ -136,7 +134,7 @@ const STATE = {
   v_toggle_all_doors: (f) => { const d = get(f, "vehicle.state.doors.open_state"); return d ? { cls: /OPENED/.test(d) ? "alert" : "off", sub: /OPENED/.test(d) ? "open" : "closed" } : {}; },
   v_toggle_all_doorlocks: (f) => { const d = get(f, "vehicle.state.doors.lock_state"); return d ? { cls: /UNLOCKED/.test(d) ? "alert" : "on", sub: /UNLOCKED/.test(d) ? "unlocked" : "locked" } : {}; },
   v_light_amplification_toggle: (f) => onOff(f && f.turret ? f.turret.light_amplification : get(f, "vehicle.state.flight.settings.flight_light_amplification")),
-  v_ifcs_vector_decoupling_toggle: (f) => { const a = get(f, "vehicle.state.flight.settings.ifcs_coupled"); if (!a) return {}; if (!a.enabled) return { hide: true }; return { cls: a.active ? "off" : "alert", sub: a.active ? "coupled" : "decoupled" }; },
+  v_ifcs_vector_decoupling_toggle: (f) => { const a = get(f, "vehicle.state.flight.settings.ifcs_coupled"); if (!a) return {}; const c = a.enabled && a.active; return { cls: c ? "off" : "alert", sub: c ? "coupled" : "decoupled" }; },
   v_ifcs_throttle_swap_mode: fsx("ifcs_cruise_mode"),
   v_ifcs_speed_limiter_toggle: fsx("ifcs_speed_limiter"),
   v_ifcs_toggle_gforce_safety: fsx("ifcs_g_safe"),
@@ -284,6 +282,27 @@ const FIELDS = {
 const histVal = (key, s) => (FIELDS[key].hist ? FIELDS[key].hist(s) : s[key]);
 const series = (key, sec) => hist(sec).map((s) => ({ t: s.t, v: histVal(key, s) }));
 
+// Everything that is wrong right now, red before amber. { t: text, c: "r" | "a", v: value text }
+function warnings(f) {
+  const out = [];
+  if (!f) return out;
+  const pct = (r) => Math.round(r * 100) + "%";
+  const a = get(f, "vehicle.state.annunciators") || {};
+  if (/MAJOR/.test(a.misl || "")) out.push({ t: "Missile incoming", c: "r" });
+  if (/MAJOR/.test(a.hit || "")) out.push({ t: "Taking hits", c: "r" });
+  if (f.vehicle) {
+    const fuel = get(f, "vehicle.state.flight.instruments.hydrogen_fuel"), hull = get(f, "vehicle.state.health");
+    if (hull != null && hull < 0.3) out.push({ t: "Hull critical", c: "r", v: pct(hull) });
+    if (fuel != null && fuel < 0.15) out.push({ t: "Low hydrogen fuel", c: "a", v: pct(fuel) });
+  }
+  const v = get(f, "actor.vitals") || {};
+  if (ratio(v.health) != null && ratio(v.health) < 0.3) out.push({ t: "Low health", c: "r", v: pct(ratio(v.health)) });
+  if (ratio(v.oxygen) != null && ratio(v.oxygen) < 0.25) out.push({ t: "Low oxygen", c: "r", v: pct(ratio(v.oxygen)) });
+  if (v.intoxication_level >= 3) out.push({ t: "Overdose", c: "r" });
+  if (ratio(v.thirst) != null && ratio(v.thirst) < 0.15) out.push({ t: "Thirsty · drink soon", c: "a" });
+  if (ratio(v.hunger) != null && ratio(v.hunger) < 0.15) out.push({ t: "Hungry · eat soon", c: "a" });
+  return out.sort((x, y) => (x.c === y.c ? 0 : x.c === "r" ? -1 : 1));
+}
 function trackedDetails() { const tc = get(S.frame, "actor.state.tracked_contract"); return tc && tc.tracked && tc.details ? tc.details : null; }
 
 function fitCanvas(c) {
