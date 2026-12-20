@@ -209,6 +209,7 @@ function customiseTab() {
     if (!pg.widgets.length) r.grid.append(h("div", { class: "empty", style: "grid-column:1/-1;grid-row:1/span 4", text: "Drag a widget here from the left, or click one to add it." }));
     fitCanvas2();
     update();
+    r.fit();
   }
   function fitCanvas2() {
     if (!canvasInfo) return;

@@ -289,5 +289,8 @@ function drawLayout(host, layout, opts = {}) {
     // Contents change as the game sends data (a message becomes a list, a list grows): fit again now and then.
     grid._fit = setInterval(() => { if (!grid.isConnected) return clearInterval(grid._fit); if (document.visibilityState === "visible") for (const t of tiles) zoomCard(t.card); }, 1500);
   }
-  return { grid, tiles, rowH, gap };
+  // Fits every card now. Call it once the layout is on the page and has its data, before it is drawn,
+  // so a new page never shows its cards at the wrong size first.
+  const fit = () => { if (!narrow) for (const t of tiles) zoomCard(t.card); };
+  return { grid, tiles, rowH, gap, fit };
 }

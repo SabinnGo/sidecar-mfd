@@ -28,7 +28,7 @@ function mainTab(page) {
   const w = m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), hh = m.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   const r = drawLayout(wrap, page, { width: w, height: hh, gap: w < 900 ? 8 : 12 });
   if (!page.widgets.length) wrap.append(h("div", { class: "empty", text: "This page is empty. Add widgets in Customise ✎ on the PC." }));
-  return { el: wrap, parts: r.tiles.map((t) => ({ update: (f) => { try { t.upd(f); } catch (e) { console.error(e); } } })) };
+  return { el: wrap, fit: r.fit, parts: r.tiles.map((t) => ({ update: (f) => { try { t.upd(f); } catch (e) { console.error(e); } } })) };
 }
 
 // ================================================================ banners (only while something is wrong)
@@ -301,12 +301,16 @@ function render() {
     page = pageFor(myPages(), screen, S.lock);
     key = ["main", screen, page.id, S.layoutRev, JSON.stringify(S.me && S.me.id), m.clientWidth, m.clientHeight, S.local].join(":");
   }
+  let fresh = false;
   if (key !== current.key) {
     const obj = S.tab === "main" ? mainTab(page) : S.tab === "customise" ? customiseTab() : settingsTab();
-    current = { key, parts: obj.parts };
+    current = { key, parts: obj.parts, fit: obj.fit };
     m.replaceChildren(obj.el);
+    fresh = true;
   }
   current.parts.forEach((p) => p.update(S.frame));
+  // A new page is fitted to its cards with its data in, before the browser draws it.
+  if (fresh && current.fit) current.fit();
 }
 
 // ================================================================ screen size (for the screens strip in Customise)
