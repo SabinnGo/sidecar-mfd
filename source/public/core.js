@@ -105,7 +105,7 @@ const LABELS = {
   v_weapon_ui_scale_toggle: "Magnify", v_light_amplification_toggle: "Night vis", v_operator_mode_cycle_forward: "Next mode",
   v_invoke_ping: "Ping", v_master_mode_set_scm: "SCM", v_master_mode_set_nav: "NAV", v_master_mode_set_stealth: "Stealth",
   v_transform_deploy: "Deploy", v_transform_retract: "Retract", v_flightready: "Flight ready", v_atc_request: "ATC",
-  "@master": "Master mode",
+  "@master": "Master mode", "@missiles": "Missiles", "@scan": "Scan mode",
   toggleEquipHelmet: "Helmet", visor_wipe: "Visor wipe", toggle_flashlight: "Flashlight", mobiglas: "mobiGlas", v_starmap: "Star map",
   pc_pit_inventory: "Inventory", v_enter_remote_turret_1: "Turret 1", v_enter_remote_turret_2: "Turret 2", v_enter_remote_turret_3: "Turret 3",
   emote_atease: "At ease", emote_come: "Come here", emote_rude: "Rude", emote_blah: "Blah blah",
@@ -175,10 +175,21 @@ const STATE = {
 
 // "@master": one button that flips between SCM and NAV with whatever the game offers.
 function resolveAction(a, f) {
+  if (a === "@missiles" || a === "@scan") return pickAction(a === "@missiles" ? /missile/ : /scan/);
   if (a !== "@master") return a;
   const nav = get(f, "vehicle.state.master_mode.mode") === "VEHICLE_MASTER_MODE_NAVIGATION";
   const offered = (n) => (S.actionMap.has(n) ? n : null);
   return (nav ? offered("v_master_mode_set_scm") : offered("v_master_mode_set_nav")) || offered("v_master_mode_cycle") || (nav ? "v_master_mode_set_scm" : "v_master_mode_set_nav");
+}
+// "@missiles" and "@scan": the game's own missile / scan mode action, whatever it is called in this seat.
+// A toggle or mode switch is preferred over firing or locking actions.
+function pickAction(re) {
+  const names = [...S.actionMap.keys()].filter((n) => re.test(n) && !/fire|launch|lock|unlock|cycle_target|ping/.test(n));
+  return names.find((n) => /toggle|mode/.test(n)) || names[0] || "";
+}
+function opModeState(f, mode) {
+  const op = get(f, "actor.state.operator_mode");
+  return op ? { cls: op === "ACTOR_OPERATOR_MODE_" + mode ? "on" : "off" } : {};
 }
 function masterState(f) {
   const m = get(f, "vehicle.state.master_mode");
@@ -208,6 +219,8 @@ function trigger(action, holdMs) {
 // Icons are white SVGs used as a mask, so they take the theme colour (or the text colour with class "cur").
 function actionIcon(a) {
   if (a === "@master") return "master_mode";
+  if (a === "@missiles") return "missile_mode";
+  if (a === "@scan") return "scan_mode";
   if (/^v_enter_remote_turret_\d/.test(a)) return "enter_remote_turret";
   if (/^emote_/.test(a)) return EMOTE_ICON[EMOTE_GROUP_OF.get(a)] || "emote_mood";
   return String(a).replace(/^v_/, "");
@@ -249,7 +262,7 @@ function actionButton(spec, opts = {}) {
     el: btn,
     update(f) {
       const listed = S.actionMap.has(target());
-      const st = spec.a === "@master" ? masterState(f) : (STATE[spec.a] ? STATE[spec.a](f) || {} : {});
+      const st = spec.a === "@master" ? masterState(f) : spec.a === "@missiles" ? opModeState(f, "MISSILE") : spec.a === "@scan" ? opModeState(f, "SCANNING") : (STATE[spec.a] ? STATE[spec.a](f) || {} : {});
       btn.hidden = !opts.keepHidden && (!listed || !!st.hide);
       setText(l, spec.l || st.label || actionLabel(spec.a));
       setText(s, !listed ? (S.actions ? "not offered" : "…") : st.sub || (holdable() ? "tap / hold" : ""));

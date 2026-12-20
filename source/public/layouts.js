@@ -53,7 +53,8 @@ function defaultLayouts(legacy) {
         P("station", "ship", wdg("ship", 9, 8, 3, 4)),
       ]),
       L("turret", "Turret", 12, [
-        wdg("buttons", 0, 0, 8, 12, A("turret", "main", acts("v_weapon_gimbals_state_toggle", "v_weapon_staggered_fire_toggle", "v_light_amplification_toggle", "v_operator_mode_cycle_forward", "v_invoke_ping", "v_weapon_pip_toggle_lead_lag"), { cols: 3 }), "Turret"),
+        wdg("buttons", 0, 0, 8, 9, { ...acts("v_weapon_gimbals_state_toggle", "v_weapon_staggered_fire_toggle", "v_light_amplification_toggle", "v_invoke_ping", "@missiles", "@scan", "v_weapon_pip_toggle_lead_lag"), cols: 4 }, "Turret"),
+        wdg("buttons", 0, 9, 8, 3, { ...acts("v_enter_remote_turret_1", "v_enter_remote_turret_2", "v_enter_remote_turret_3"), cols: 3, shape: "h", style: "line" }, "Remote turrets"),
         P("turret", "guns", wdg("guns", 8, 0, 4, 3)),
         P("turret", "defence", wdg("defence", 8, 3, 4, 4)),
         wdg("warnings", 8, 7, 4, 2, { shape: "h" }),
@@ -66,12 +67,12 @@ function defaultLayouts(legacy) {
         wdg("warnings", 9, 0, 3, 6), wdg("ship", 9, 6, 3, 6),
       ]),
       L("foot", "On foot", 12, [
-        // No buttons by default on foot; buttons carried over from the first version keep their row.
-        P("foot", "vitals", wdg("vitals", 0, 0, 4, footMine ? 5 : 8)),
-        wdg("warnings", 0, footMine ? 5 : 8, 4, footMine ? 3 : 4),
-        P("foot", "where", wdg("where", 4, 0, 4, footMine ? 8 : 12)),
-        P("foot", "contract", wdg("contract", 8, 0, 4, footMine ? 8 : 12)),
-        footMine ? wdg("buttons", 0, 8, 12, 4, { ...footMine, cols: 6 }, "My buttons") : null,
+        // The emote wheel (tap its centre for the next group), the suit buttons, vitals, warnings, and the fleet
+        // (shown when the Fleet addon is on).
+        wdg("wheel", 0, 0, 4, 12, { group: "all" }, ""),
+        wdg("buttons", 4, 0, 4, 3, { ...acts("toggleEquipHelmet", "visor_wipe"), cols: 2, style: "line" }, "Suit"),
+        P("foot", "vitals", wdg("vitals", 4, 3, 4, 6)), wdg("warnings", 4, 9, 4, 3),
+        wdg("fleet", 8, 0, 4, 12, { style: "line", fallback: "contract" }),
       ]),
       L("standby", "Menu / standby", 12, [
         wdg("status", 0, 0, 6, 7),
@@ -142,6 +143,16 @@ function pageFor(pages, mode, lock) {
 }
 // The built-in page for a game mode, for screens saved before that mode existed (the Crew seat page in 2.7.6).
 const BUILTIN = {};
+// 2.7.7 rebuilt the Turret and On foot pages as asked: saved screens get the new ones once.
+function migrate277(L) {
+  if (!isV3(L) || L.m277) return null;
+  const d = clone(L), def = defaultLayouts(null);
+  const fix = (ps) => { for (const p of ps || []) if (p.show === "turret" || p.show === "foot") { const np = pageFrom(findLayout(def, p.show), p.show); p.widgets = np.widgets.map((w) => ({ ...w, id: uid() })); p.rows = np.rows; } };
+  fix(d.template.pages);
+  for (const sc of Object.values(d.screens)) fix(sc && sc.pages);
+  d.m277 = true;
+  return d;
+}
 function builtinPage(mode) {
   if (!BUILTIN[mode]) { const l = findLayout(defaultLayouts(null), mode); BUILTIN[mode] = l ? pageFrom(l, mode) : null; }
   return BUILTIN[mode];
@@ -209,7 +220,7 @@ function zoomCard(card) {
     const before = zin.style.zoom;
     zin.classList.add("measure");
     // Fits: not taller than the card, and no text spills out of its box (sideways) anywhere inside.
-    const boxes = [...card.querySelectorAll(".pb, .pb *")].filter((e) => !(e instanceof SVGElement) && e.tagName !== "CANVAS" && getComputedStyle(e).display !== "inline");
+    const boxes = [...card.querySelectorAll(".pb, .pb *")].filter((e) => !(e instanceof SVGElement) && e.tagName !== "CANVAS" && !e.classList.contains("ico-wrap") && getComputedStyle(e).display !== "inline");
     const fits = (z) => {
       zin.style.zoom = String(z);
       if (zin.getBoundingClientRect().height > availH * 0.92 || zin.scrollWidth > zin.clientWidth + 1) return false;
@@ -271,7 +282,8 @@ function drawLayout(host, layout, opts = {}) {
   grid.style.gridAutoRows = rowH + "px";
   grid.dataset.rows = used;
   if (opts.editing) grid.style.height = used * rowH + (used - 1) * gap + "px";
-  const ordered = [...layout.widgets].filter((w) => W[w.type]).sort((a, b) => a.y - b.y || a.x - b.x);
+  // A widget from an addon that isn't on shows its stand-in instead (the Fleet card on foot shows the contract).
+  const ordered = [...layout.widgets].map((w) => (W[w.type] || opts.editing || !w.opts || !W[w.opts.fallback] ? w : { ...w, type: w.opts.fallback, opts: {} })).filter((w) => W[w.type]).sort((a, b) => a.y - b.y || a.x - b.x);
   for (const wd of ordered) {
     const def = W[wd.type];
     const c = cfgOf(wd);

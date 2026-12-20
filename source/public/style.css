@@ -81,7 +81,7 @@ main { flex:1; min-height:0; padding:var(--gap); overflow:hidden; }
 
 /* status bits */
 .bars { display:grid; gap:10px; } .bars.big { gap:18px; }
-.bar { display:grid; grid-template-columns:86px 1fr 48px; gap:10px; align-items:center; font-size:15px; }
+.bar { display:grid; grid-template-columns:minmax(0,86px) minmax(40px,1fr) minmax(48px,auto); gap:10px; align-items:center; font-size:15px; }
 .bar .k { color:var(--dim); font-size:12px; letter-spacing:.08em; }
 .bar .tr { height:14px; background:var(--p2); border-radius:7px; overflow:hidden; }
 .bars.big .bar .tr { height:20px; border-radius:10px; } .bars.big .bar { font-size:17px; }
@@ -499,3 +499,6 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
 .statbar .sbx.sbw { font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:3px 10px; border-radius:7px; }
 .statbar .sbx.r { background:#3a1213; color:#ff8a8a; border:1px solid #a33; } .statbar .sbx.a { background:#33260d; color:#ffc35c; border:1px solid #a87a1e; }
 @media (max-width: 700px) { .statbar { gap:12px; font-size:12px; } .statbar b { font-size:14px; } }
+.statbar .sbf { display:flex; gap:8px; flex:none; } .statbar .sbf:empty { display:none; }
+.statbar .fchip { border:1px solid #2a4a7a; background:#0f2038; color:#8cc4ff; border-radius:7px; padding:2px 9px; font-size:12px; white-space:nowrap; }
+.statbar .fchip.r { border-color:#a33; background:#3a1213; color:#ff8a8a; } .statbar .fchip.a { border-color:#a87a1e; background:#33260d; color:#ffc35c; }

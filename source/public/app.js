@@ -125,6 +125,26 @@ function shardRegion(...names) {
   const r = REGIONS.find(([re]) => re.test(t));
   return r ? r[1] : "";
 }
+// Fleet, from the Fleet addon's own messages (nothing shows without it): a rescue call comes first,
+// then an event you're in, then how many of your org are visible.
+const FLEET = { status: null, roster: null, org: null };
+Sidecar.onAddon("fleet", (m) => {
+  if (m.k === "all") { FLEET.status = m.status; FLEET.roster = m.roster; FLEET.org = m.org; }
+  else if (m.k === "status") { FLEET.status = m.status; if (m.status.state !== "connected") { FLEET.roster = null; FLEET.org = null; } }
+  else if (m.k === "roster") FLEET.roster = m.roster;
+  else if (m.k === "org") FLEET.org = m.org;
+});
+function fleetChips() {
+  const st = FLEET.status;
+  if (!st || !st.joined || st.state !== "connected") return [];
+  const out = [], me = st.you, org = FLEET.org || {};
+  const sos = (org.beacons || []).filter((b) => b.mid !== me);
+  if (sos.length) { const b = sos[0], loc = b.loc && b.loc.length ? b.loc[b.loc.length - 1].n || b.loc[b.loc.length - 1].id : ""; out.push(["⚑ Rescue: " + b.name + (loc ? " · " + loc : "") + (sos.length > 1 ? "  +" + (sos.length - 1) : ""), "r"]); }
+  const ev = (org.events || []).find((e) => !e.closed && e.att && e.att[me] && !e.att[me].left);
+  if (ev) out.push([ev.name + (ev.ready ? " · ready check" : ev.rally ? " · rally" : ""), ev.ready ? "a" : ""]);
+  out.push(["Fleet " + ((FLEET.roster && FLEET.roster.count) || 0) + " online" + (st.visible ? "" : " · you're hidden"), ""]);
+  return out.slice(0, 2);
+}
 const SB = {};
 function statBar(f) {
   const el = $("statbar");
@@ -133,8 +153,8 @@ function statBar(f) {
   if (!show) return;
   if (!SB.fps) {
     const item = (k, label) => { SB[k] = h("b"); return h("span", { class: "sbi" }, h("span", { class: "k", text: label }), SB[k]); };
-    SB.extra = h("span", { class: "sbx" });
-    el.replaceChildren(item("fps", "FPS"), item("sfps", "SERVER FPS"), item("ping", "PING"), item("shard", "SHARD"), item("region", "REGION"), SB.extra);
+    SB.extra = h("span", { class: "sbx" }); SB.fleet = h("span", { class: "sbf" });
+    el.replaceChildren(item("fps", "FPS"), item("sfps", "SERVER FPS"), item("ping", "PING"), item("shard", "SHARD"), item("region", "REGION"), SB.extra, SB.fleet);
   }
   const d = dbg();
   const num = (k, v, good, warn, high, dec) => { setText(SB[k], v == null ? "—" : fmt.num(v, dec)); setCls(SB[k], v == null ? "" : (high ? v >= good : v <= good) ? "cg" : (high ? v >= warn : v <= warn) ? "cy" : "cr"); };
@@ -151,6 +171,8 @@ function statBar(f) {
   else if (q && /TRAVELING/.test(q.state)) x = "Quantum" + (q.destination ? " → " + q.destination.display_name : "") + " · " + fmt.duration(q.eta_seconds);
   else if (c) x = c.current_objective ? c.current_objective.text : c.title;
   setText(SB.extra, x); setCls(SB.extra, "sbx" + (xc ? " " + xc : ""));
+  const fc = fleetChips(), fk = JSON.stringify(fc);
+  if (SB.fleet.dataset.k !== fk) { SB.fleet.dataset.k = fk; SB.fleet.replaceChildren(...fc.map(([t, c]) => h("span", { class: "fchip" + (c ? " " + c : ""), text: t }))); }
 }
 function setLock(v) { S.lock = v; store.set("lock", v); render(); }
 function openLockMenu() {
@@ -451,7 +473,12 @@ async function connect() {
       case "hello": S.local = m.local; S.mock = m.mock; current.key = null; render(); register(true); for (const fn of ADDON.connect) { try { fn(); } catch (e) { console.error(e); } } break;
       case "status": if (S.mock !== !!m.mock) { S.mock = !!m.mock; current.key = null; } S.status = m; if (m.state !== "connected") S.frame = null; renderConn(); render(); break;
       case "actions": S.actions = m.actions; S.actionsError = m.error; S.actionMap = new Map((m.actions || []).map((a) => [a.action_name, a])); render(); break;
-      case "layout": S.layout = m.layout || null; S.layoutRev++; render(); break;
+      case "layout": {
+        S.layout = m.layout || null; S.layoutRev++; render();
+        const mg = S.local && migrate277(S.layout);
+        if (mg) send({ t: "save_layout", layout: mg });
+        break;
+      }
       case "contracts": S.contracts = m.list || []; break;
       case "history": S.history = m.list || []; break;
       case "sample": S.history.push(m.s); if (S.history.length > 3600) S.history.splice(0, S.history.length - 3600); break;

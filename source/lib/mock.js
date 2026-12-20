@@ -24,6 +24,9 @@ const ACTIONS = [
   ["v_flightready", "spaceship_general"], ["v_atc_request", "spaceship_movement"],
   ["v_ifcs_wind_compensation_toggle", "spaceship_movement"], ["v_weapon_pip_combination_type_toggle", "spaceship_weapons"],
   ["v_weapon_pip_prec_line_toggle", "spaceship_weapons"], ["v_weapon_ui_scale_toggle", "spaceship_weapons"],
+  ["v_enter_remote_turret_1", "seat_general"], ["v_enter_remote_turret_2", "seat_general"], ["v_enter_remote_turret_3", "seat_general"],
+  ["v_weapon_toggle_missile_mode", "spaceship_weapons"], ["v_toggle_scan_mode", "spaceship_radar"],
+  ["toggleEquipHelmet", "player"], ["visor_wipe", "player"],
 ];
 
 const SCENES = ["on_foot", "flight", "quantum", "turret", "copilot", "mining", "eva"];
