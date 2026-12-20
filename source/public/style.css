@@ -398,3 +398,8 @@ body.touchwin { user-select:none; -webkit-user-select:none; }
   .sh { font-size:13px; }
   .bar { grid-template-columns:1fr; gap:2px; }
 }
+
+/* ---------------- Addons ---------------- */
+.addon-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 0; border-bottom:1px solid var(--line); }
+.addon-row > .grow { flex:1 1 100%; } .addon-row .btn { padding:7px 12px; }
+.addon-top { display:inline-flex; gap:6px; align-items:center; }

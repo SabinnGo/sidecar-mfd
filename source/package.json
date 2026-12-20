@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node bridge.js",
     "demo": "node bridge.js --mock",
-    "test": "node test/smoke.js && node test/link.js",
+    "test": "node test/smoke.js && node test/link.js && node test/addons.js",
     "build": "node build/build.js"
   },
   "engines": {

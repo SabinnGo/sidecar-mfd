@@ -58,6 +58,7 @@ async function main() {
     "global.__SIDECAR_PROTO_JSON = " + JSON.stringify(json) + ";\n" +
     "global.__SIDECAR_SDK = " + JSON.stringify(sdk) + ";\n" +
     "global.__SIDECAR_ASSETS = " + JSON.stringify(assets) + ";\n" +
+    "global.__SIDECAR_VERSION = " + JSON.stringify((fs.readFileSync(path.join(ROOT, "host", "SidecarMFD.csproj"), "utf8").match(/<Version>([\d.]+)<\/Version>/) || [])[1] || "0.0.0") + ";\n" +
     "require('../bridge.js');\n");
 
   // 2. One JavaScript file with every dependency.

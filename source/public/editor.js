@@ -330,7 +330,7 @@ function customiseTab() {
     ["buttons", "Remote turrets", "Enter remote turret 1, 2 or 3", { actions: [{ a: "v_enter_remote_turret_1" }, { a: "v_enter_remote_turret_2" }, { a: "v_enter_remote_turret_3" }], cols: 1, style: "line" }, "Remote turrets"],
     ["emotes", "Emotes", "All 34 emotes in five groups, with tabs", { show: "tabs", style: "box" }, ""],
   ];
-  const WGROUPS = [["Game info", ["defence", "ship", "qt", "op", "guns", "you", "vitals", "where", "contract", "status"]], ["Performance", ["client", "vram", "network", "server", "history", "components", "shard", "value"]]];
+  const WGROUPS = [["Game info", ["defence", "ship", "qt", "op", "guns", "you", "vitals", "where", "contract", "status"]], ["Performance", ["client", "vram", "network", "server", "history", "components", "shard", "value"]], ...ADDON.groups];
   function fold(name, count, kids) {
     const open = !!E.open[name];
     return h("div", { class: "grp" + (open ? " open" : "") },

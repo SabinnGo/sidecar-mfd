@@ -95,6 +95,7 @@ function renderTop(screen, detected) {
   if (S.mock) pills.push(["DEMO", "a"]);
   if (S.me && S.me.name && (S.local || PANEL_ID)) pills.push([S.me.name, "d"]);
   if (v && v.master_mode) pills.push([fmt.word(v.master_mode.mode, "VEHICLE_MASTER_MODE_") + (v.master_mode.spooled ? " · spooled" : " · spooling"), "i"]);
+  addonTop();
   setHtml($("pills"), pills.map(([t, c]) => `<span class="pill ${c}">${esc(t)}</span>`).join(""));
   setHtml($("banners"), (S.tab === "main" ? banners(f) : []).map(([t, c]) => `<div class="banner ${c}">${esc(t)}</div>`).join(""));
 }
@@ -149,10 +150,11 @@ function settingsTab() {
     setHtml(drows, d ? rows([["FPS", fmt.num(d.fps, 0)], ["Ping", d.network ? fmt.num(d.network.ping_ms, 0) + " ms" : NO_DATA], ["Server FPS", d.server ? fmt.num(d.server.fps, 0) : NO_DATA], ["Shard", d.shard_name || d.shard_id || NO_DATA]])
       : `<div class="muted">Turn on Game Telemetry Debug Info in the game options to see FPS, ping and shard.</div>`);
   } });
+  const addonPanels = ADDON.settings.map(([title, fn]) => { const p = panel(title); let r = null; try { r = fn(p.body) || null; } catch (e) { console.error(e); } if (r && r.update) parts.push(r); return p.el; });
   const about = panel("About");
   about.body.append(h("div", { class: "muted lh", text: "Sidecar MFD reads telemetry from your own game through the app on your PC and keeps it on your home network. It sends a game action only when you press a button. Unofficial fan tool, not made or endorsed by Cloud Imperium Games." }));
   const pcOnly = S.local && !PANEL_ID;
-  return { el: h("div", { class: "scr scroll" }, pcOnly ? push(linkPanel()) : null, h("div", { class: "cols" }, conn.el, pcOnly ? push(coloursPanel()) : null, pcOnly ? push(updatePanel()) : null, prefs.el, dp.el, about.el)), parts };
+  return { el: h("div", { class: "scr scroll" }, pcOnly ? push(linkPanel()) : null, h("div", { class: "cols" }, conn.el, pcOnly ? push(coloursPanel()) : null, pcOnly ? push(updatePanel()) : null, ...addonPanels, pcOnly ? push(addonsPanel()) : null, prefs.el, dp.el, about.el)), parts };
 }
 
 // Shown on the PC: the 4-digit code that links a phone or tablet, and the touch window button.
@@ -387,7 +389,7 @@ async function connect() {
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     switch (m.t) {
-      case "hello": S.local = m.local; S.mock = m.mock; current.key = null; render(); register(true); break;
+      case "hello": S.local = m.local; S.mock = m.mock; current.key = null; render(); register(true); for (const fn of ADDON.connect) { try { fn(); } catch (e) { console.error(e); } } break;
       case "status": if (S.mock !== !!m.mock) { S.mock = !!m.mock; current.key = null; } S.status = m; if (m.state !== "connected") S.frame = null; renderConn(); render(); break;
       case "actions": S.actions = m.actions; S.actionsError = m.error; S.actionMap = new Map((m.actions || []).map((a) => [a.action_name, a])); render(); break;
       case "layout": S.layout = m.layout || null; S.layoutRev++; render(); break;
@@ -398,6 +400,10 @@ async function connect() {
       case "theme": S.theme = m.theme || null; applyTheme(); render(); break;
       case "you": S.me = m.device; render(); break;
       case "devices": S.devices = m.list; S.linkCode = m.code; S.linkLocked = m.lockedFor; S.linkUrls = m.urls; S.host = m.host; S.update = m.update || null; render(); break;
+      case "topic": ADDON.topics.set(m.name, m.value); ADDON.rev++; break;
+      case "addon": addonMessage(m.id, m.m || {}); break;
+      case "addons": S.addons = m; render(); break;
+      case "addons_reload": setTimeout(() => location.reload(), 300); break;
       case "notice": toast(m.text, m.kind || "", 6000); break;
       case "event": { const e = EVENT_TEXT[m.type]; if (e && S.notices) toast(e[0], e[1]); break; }
       case "trigger_result": { const r = S.pending.get(m.id); if (r) { S.pending.delete(m.id); r(m); } break; }

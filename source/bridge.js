@@ -12,6 +12,7 @@ const { exec } = require("child_process");
 const { WebSocketServer } = require("ws");
 const proto = require("./lib/proto");
 const { GameLink } = require("./lib/game");
+const { Addons } = require("./lib/addons");
 
 // ---------- options ----------
 function parseArgs(argv) {
@@ -41,6 +42,8 @@ if (args.help) {
   --mock               Start in demo mode (a built-in fake game)
   --no-browser         Don't open the page on this PC at start
   --rate <hz>          Updates per second sent to devices (default 10)
+  --no-addon-updates   Don't check the addons repo for updates
+  --share-demo         Let addons treat the demo game as real (for testing)
 `);
   process.exit(0);
 }
@@ -223,6 +226,21 @@ async function main() {
     let p;
     try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
     if (p === "/") p = "/index.html";
+    if (p.startsWith("/addons/")) {
+      const data = addons.file(p);
+      if (!data) { res.writeHead(404); return res.end("Not found"); }
+      res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] || "application/octet-stream", "Cache-Control": "no-cache" });
+      return res.end(data);
+    }
+    if (p === "/index.html") {
+      // The page, with each running addon's scripts and styles added after Sidecar's own.
+      const html = EMBEDDED ? Buffer.from(EMBEDDED[p], "base64").toString("utf8") : fs.readFileSync(path.join(PUBLIC, p), "utf8");
+      const files = addons.pageFiles();
+      const tags = files.filter((f) => /\.css\?/.test(f)).map((f) => `<link rel="stylesheet" href="${f}">`).join("\n") + "\n" +
+        files.filter((f) => /\.js\?/.test(f)).map((f) => `<script src="${f}"></script>`).join("\n");
+      res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-cache" });
+      return res.end(html.replace("<!--ADDONS-->", tags));
+    }
     // Icons not made yet show the placeholder square.
     if (/^\/icons\/[\w.-]+\.svg$/.test(p) && !(EMBEDDED ? EMBEDDED[p] : fs.existsSync(path.join(PUBLIC, p)))) p = "/icons/placeholder.svg";
     if (EMBEDDED) {
@@ -242,8 +260,14 @@ async function main() {
 
   // ---------- WebSocket ----------
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
+  const helperWss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url, "http://x");
+    if (url.pathname === "/addon") {
+      // An addon's helper program, on this PC only, with the token Sidecar gave it.
+      if (!isLocal(req)) return socket.destroy();
+      return helperWss.handleUpgrade(req, socket, head, (ws) => { if (!addons.helperConnected(url.searchParams.get("token") || "", ws)) ws.close(4001, "bad token"); });
+    }
     if (url.pathname !== "/ws") return socket.destroy();
     const local = isLocal(req);
     const dev = local ? null : deviceByToken(url.searchParams.get("token"));
@@ -289,6 +313,11 @@ async function main() {
   const actionsMsg = () => ({ t: "actions", actions: link.actions, error: link.actionsError });
   const statusMsg = () => ({ t: "status", ...link.status, game: link.addr, mock: demoOn });
 
+  // Addons: optional parts next to the app, in addons/<id>/.
+  const addons = new Addons({ appDir: APP_DIR, port: HTTP_PORT, game: link, isDemo: () => demoOn && !args["share-demo"], broadcast, log: (t) => console.log(t), bundled: { ws: require("ws") } });
+  addons.startAll();
+  if (!args["no-addon-updates"]) addons.autoUpdate();
+
   wss.on("connection", (ws) => {
     send(ws, { t: "hello", local: ws.local, mock: demoOn });
     send(ws, statusMsg());
@@ -297,6 +326,8 @@ async function main() {
     send(ws, { t: "layout", layout: layouts });
     send(ws, { t: "theme", theme: validTheme(theme) ? theme : null });
     send(ws, { t: "history", list: history });
+    send(ws, { t: "addons", ...addons.summary() });
+    for (const [name, value] of addons.topics) send(ws, { t: "topic", name, value });
     if (ws.local) send(ws, devicesMsg());
     if (ws.deviceId) { const d = DB.devices[ws.deviceId]; d.lastSeen = Date.now(); saveDevices(); send(ws, { t: "you", device: publicDevice(d) }); sendDevices(); }
     if (link.frame) send(ws, { t: "frame", f: slim(link.frame) });
@@ -401,6 +432,19 @@ async function main() {
       } else if (m.t === "demo" && ws.local) {
         if (m.on) await startDemo(); else stopDemo();
         broadcast(statusMsg());
+      } else if (m.t === "addon_msg" && typeof m.id === "string" && m.msg && typeof m.msg === "object") {
+        // A screen talks to an addon. Linked phones count: they're this player's own devices.
+        addons.fromPage(m.id, m.msg, { local: ws.local, device: ws.deviceId, reply: (r) => send(ws, { t: "addon", id: m.id, m: r }) });
+      } else if (m.t === "addons_refresh" && ws.local) {
+        addons.refreshAvailable();
+      } else if (m.t === "addon_install" && ws.local && typeof m.id === "string") {
+        addons.install(m.id).then((x) => send(ws, { t: "notice", kind: "good", text: (x.name || m.id) + " " + x.version + " is installed." }), (e) => send(ws, { t: "notice", kind: "warn", text: e.message }));
+      } else if (m.t === "addon_remove" && ws.local && typeof m.id === "string") {
+        addons.remove(m.id, !!m.keepData);
+      } else if (m.t === "addon_on" && ws.local && typeof m.id === "string") {
+        addons.setOn(m.id, !!m.on);
+      } else if (m.t === "addons_auto" && ws.local) {
+        addons.cfg.autoUpdate = !!m.on; addons.saveCfg(); addons.changed();
       } else if (m.t === "ping") {
         send(ws, { t: "pong", id: m.id });
       }
@@ -411,6 +455,7 @@ async function main() {
   link.on("actions", () => broadcast(actionsMsg()));
   link.on("contracts", (list) => broadcast({ t: "contracts", list }));
   link.on("event", (e) => broadcast({ t: "event", ...e }));
+  addons.on("changed", () => broadcast({ t: "addons", ...addons.summary() }));
   setInterval(() => { const s = sample(); if (s) broadcast({ t: "sample", s }); }, 1000);
 
   let lastSent = -1;
@@ -436,7 +481,7 @@ async function main() {
     if (!args["no-browser"] && process.platform === "win32") exec('start "" "' + local + '"');
   });
 
-  const stop = () => { link.close(); server.close(); process.exit(0); };
+  const stop = () => { addons.stopAll(); link.close(); server.close(); process.exit(0); };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
 }

@@ -97,6 +97,16 @@ Linking code, touch windows, colours, updates, connection, passphrase, demo, dev
 
 On the PC page, **Settings > Try a demo (fake game)**. A built-in fake game cycles through on foot, flight, quantum travel, turret, mining and EVA.
 
+## Addons
+
+Optional extras, added from **Settings > Addons** on the PC. Sidecar downloads them from the [sidecar-addons](https://github.com/SabinnGo/sidecar-addons) releases, checks each download's SHA-256 fingerprint before installing, and keeps them up to date (you can turn that off).
+
+* **Fleet**: your org's fleet, events, payouts, rescue beacons and battlemap. Needs your org's server. You're Hidden every time Sidecar starts.
+* **Inventory scanner**: reads item and ore tooltips with OCR and keeps your inventory on your PC.
+* **Org trackers**: the org's ore stockpile, ore requests and blueprints. Shares only what you pick.
+
+Addons live in the `addons` folder next to `SidecarMFD.exe`. Removing one asks whether to keep its data.
+
 ## Advanced options
 
 You don't need these. The server inside accepts them when run from source (`node bridge.js …`):
@@ -109,6 +119,7 @@ You don't need these. The server inside accepts them when run from source (`node
   --mock               Start in demo mode
   --no-browser         Don't open the page on the PC at start
   --rate <hz>          Updates per second to devices (default 10)
+  --no-addon-updates   Don't check for addon updates
 ```
 
 ## Security notes

@@ -20,6 +20,7 @@ const S = {
   notices: store.get("notices", true),
   token: null, reqId: 0, pending: new Map(),
   me: null, devices: null, linkCode: null, host: false,
+  addons: null,
 };
 // The Windows touch window opens the page with ?panel=<id>. It never takes focus, so it avoids
 // anything that opens its own pop-up window (drop-down lists, the keyboard).
