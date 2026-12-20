@@ -183,6 +183,22 @@ PANELS.status = function (P) {
   } };
 };
 
+// Simple versions: the one value that matters most. Returns { k: label, v: value, u: unit, s: small line,
+// cls: g / y / r / a / d colour, word: true for text instead of a number, alert }.
+const lowC = (r, w, b) => { const l = low(r, w, b); return l === "r" ? "r" : l === "a" ? "y" : "g"; };
+const PANEL_SIMPLE = {
+  defence(f) { const v = get(f, "vehicle.state"); const sh = v && v.shields; return { k: "Shields", v: sh ? Math.round(sh.level * 100) : null, u: "%", s: v && v.health != null ? "Hull " + fmt.pct(v.health) : "", cls: sh ? lowC(sh.level, 0.5, 0.2) : "d" }; },
+  ship(f) { const i = get(f, "vehicle.state.flight.instruments") || {}; return { k: "Hydrogen", v: i.hydrogen_fuel != null ? Math.round(i.hydrogen_fuel * 100) : null, u: "%", s: i.quantum_fuel != null ? "QT " + fmt.pct(i.quantum_fuel) : "", cls: i.hydrogen_fuel != null ? lowC(i.hydrogen_fuel) : "d" }; },
+  qt(f) { const q = get(f, "vehicle.state.quantum_travel"); const go = q && /TRAVELING/.test(q.state); return { k: "Quantum", v: !q ? "—" : go ? fmt.duration(q.eta_seconds) : fmt.word(q.state, "QUANTUM_TRAVEL_STATE_"), word: !go, s: q && q.destination ? q.destination.display_name : "", cls: go ? "g" : "" }; },
+  op(f) { const st = get(f, "actor.state") || {}; return { k: "Mode", v: st.operator_mode ? fmt.word(st.operator_mode, "ACTOR_OPERATOR_MODE_") : "—", word: true, s: st.seat_name || "" }; },
+  guns(f) { const w = f && f.weapons, l = (w && w.weapons) || [], r = l.filter((x) => x.ready_to_fire).length; return { k: "Guns ready", v: w ? r + "/" + l.length : null, cls: w && r < l.length ? "y" : "g" }; },
+  you(f) { const v = get(f, "actor.vitals") || {}, r = ratio(v.health); return { k: "Health", v: r != null ? Math.round(r * 100) : null, u: "%", s: ratio(v.oxygen) != null ? "O₂ " + fmt.pct(ratio(v.oxygen)) : "", cls: r != null ? lowC(r, 0.5, 0.25) : "d" }; },
+  vitals(f) { return PANEL_SIMPLE.you(f); },
+  where(f) { const st = get(f, "actor.state") || {}, hier = ((st.location || {}).hierarchy || []).map((x) => x.display_name || x.id); return { k: "Location", v: hier.length ? hier[hier.length - 1] : "Unknown", word: true, s: st.crime_stat ? "CrimeStat " + st.crime_stat : "", cls: st.crime_stat ? "r" : "" }; },
+  contract() { const c = trackedDetails(); return { k: "Contract", v: c ? c.title : "None tracked", word: true, s: c && c.current_objective ? c.current_objective.text : "" }; },
+  status() { const st = S.status.state; return { k: "Game", v: !S.wsOpen ? "No PC" : st === "connected" ? "Connected" : st === "connecting" ? "Connecting" : st === "needs_passphrase" || st === "unauthenticated" ? "Passphrase" : "Not connected", word: true, cls: S.wsOpen && st === "connected" ? "g" : "y" }; },
+};
+
 // Sidecar panels as widgets. P = { body, sub, card }.
 const PANEL_WIDGETS = {
   defence: ["Defence", "Shield faces and hull", 3, 6],
@@ -197,7 +213,7 @@ const PANEL_WIDGETS = {
   status: ["Connection & status", "Game connection, passphrase and help", 6, 6],
 };
 for (const [k, [name, about, w, hh]] of Object.entries(PANEL_WIDGETS)) {
-  W[k] = { name, about, w, h: hh, opts: [], stack: { qt: 220, guns: 200, where: 220, defence: 220 }[k], make: (body, c, card, sub) => { const p = PANELS[k]({ body, sub, card }); return (f) => p.update(f); } };
+  W[k] = { name, about, w, h: hh, opts: [], simple: PANEL_SIMPLE[k], make: (body, c, card, sub) => { const p = PANELS[k]({ body, sub, card }); return (f) => p.update(f); } };
 }
 
 // ================================================================ buttons
@@ -207,15 +223,10 @@ const BTN_STYLE_LABELS = ["Box", "Line", "Compact"];
 // Smallest width of one button in each style. A thin widget shows fewer columns, down to one.
 const BTN_MIN = { box: 92, line: 150, compact: 76 };
 const BTN_ROW = { box: 70, line: 50, compact: 42 };
-// Columns that fit a card cw px wide at normal size (fewer when the widget is thin), and the size the
-// buttons are drawn at their usual size in.
-function btnRef(st, cols, n, cw, extraH = 0) {
-  cols = clamp(cols, 1, 12);
-  if (cw) cols = Math.max(1, Math.min(cols, Math.floor((cw - 28 + 8) / (BTN_MIN[st] + 8))));
-  const w = Math.min(125, Math.max(BTN_MIN[st] + 8, cw ? (cw - 28) / cols : 125));
-  return [cols * w + 28, Math.ceil(n / cols) * BTN_ROW[st] + 36 + extraH];
-}
-function btnStyle(wd, c) { const st = wd && wd.opts && wd.opts.style; return BTN_STYLES.includes(st) ? st : c.small ? "compact" : "box"; }
+function btnStyle(wd, c) { const st = c._style || (wd && wd.opts && wd.opts.style); return BTN_STYLES.includes(st) ? st : c.small ? "compact" : "box"; }
+// Columns for the widget's shape: one for a vertical strip, all in one row for a horizontal strip.
+function btnCols(wd, c, n) { const sh = shapeOf(wd); return sh === "v" ? 1 : sh === "h" ? Math.max(1, Math.min(12, n)) : c.cols; }
+const BTN_SIMPLE = { _style: "compact", icons: false };
 function btnGrid(style, cols) {
   cols = clamp(cols, 1, 12);
   return h("div", { class: "g " + style + (style === "compact" ? " small" : ""), style: `grid-template-columns:repeat(auto-fill, minmax(max(${BTN_MIN[style]}px, calc((100% - ${(cols - 1) * 8}px) / ${cols})), 1fr))` });
@@ -231,14 +242,10 @@ W.buttons = {
     { k: "icons", label: "Show icons", type: "bool", def: true },
   ],
   title: () => "Buttons",
-  // Buttons are drawn at their usual size when each one gets about 125 × 66 px.
-  zoomRef(c, wd, cw) {
-    const n = Math.max(1, ((wd.opts && wd.opts.actions) || []).reduce((a, s) => a + (s.w === 2 ? 2 : 1), 0));
-    return btnRef(btnStyle(wd, c), c.cols, n, cw);
-  },
+  simpleCfg: BTN_SIMPLE,
   make(body, c, card, sub) {
     const specs = (card._wd && card._wd.opts && card._wd.opts.actions) || [];
-    const grid = btnGrid(btnStyle(card._wd, c), c.cols);
+    const grid = btnGrid(btnStyle(card._wd, c), btnCols(card._wd, c, specs.reduce((a, s) => a + (s.w === 2 ? 2 : 1), 0)));
     const empty = h("div", { class: "empty" });
     const btns = specs.map((sp) => actionButton(sp, { icon: c.icons }));
     add(grid, btns.map((b) => b.el));
@@ -259,7 +266,8 @@ W.buttons = {
 const EMOTE_SHOW = ["tabs", "all", ...EMOTE_GROUPS.map(([g]) => g)];
 const EMOTE_SHOW_LABELS = ["Groups as tabs", "All emotes", ...EMOTE_GROUPS.map(([, n]) => "Only " + n)];
 W.emotes = {
-  name: "Emotes", about: "Emotes in groups: greet, reply, celebrate, taunt, mood", w: 6, h: 5,
+  name: "Emotes", about: "Emotes in six groups, with tabs", w: 6, h: 5,
+  simpleCfg: BTN_SIMPLE,
   opts: [
     { k: "show", label: "Show", type: "select", options: EMOTE_SHOW, labels: EMOTE_SHOW_LABELS, def: "tabs" },
     styleOpt,
@@ -267,18 +275,14 @@ W.emotes = {
     { k: "icons", label: "Show icons", type: "bool", def: true },
   ],
   title: (c) => { const g = EMOTE_GROUPS.find(([k]) => k === c.show); return g ? "Emotes · " + g[1] : c.show === "all" ? "Emotes · all" : "Emotes"; },
-  zoomRef(c, wd, cw) {
-    const g = EMOTE_GROUPS.find(([k]) => k === c.show);
-    const n = g ? g[2].length : c.show === "all" ? 34 : 8;
-    return btnRef(btnStyle(wd, c), c.cols, n, cw, c.show === "tabs" ? 44 : 0);
-  },
   make(body, c, card) {
     const style = btnStyle(card._wd, c);
     const groups = c.show === "tabs" || c.show === "all" ? EMOTE_GROUPS : EMOTE_GROUPS.filter(([k]) => k === c.show);
     const key = "emoteTab:" + ((card._wd && card._wd.id) || "");
     let cur = store.get(key, groups[0][0]);
     if (!groups.some(([k]) => k === cur)) cur = groups[0][0];
-    const grid = btnGrid(style, c.cols);
+    const nMax = Math.max(...groups.map(([, , l]) => l.length));
+    const grid = btnGrid(style, btnCols(card._wd, c, c.show === "all" ? 34 : nMax));
     const empty = h("div", { class: "empty" });
     let btns = [];
     const fill = () => {
@@ -291,7 +295,7 @@ W.emotes = {
     if (c.show === "tabs") {
       tabs = h("div", { class: "etabs" });
       const draw = () => tabs.replaceChildren(...groups.map(([k, n]) => {
-        const b = h("button", { type: "button", class: k === cur ? "on" : "" }, c.icons ? iconEl("emote_" + k, "cur") : null, h("span", { text: n }));
+        const b = h("button", { type: "button", class: k === cur ? "on" : "" }, c.icons ? iconEl(EMOTE_ICON[k], "cur") : null, h("span", { text: n }));
         b.addEventListener("click", () => { cur = k; store.set(key, k); draw(); fill(); });
         return b;
       }));
@@ -663,3 +667,66 @@ W.value = {
   title: (c) => c.label || (FIELDS[c.field] || FIELDS.fps).label,
 };
 
+
+// Simple versions of the performance widgets.
+const dbgNeed = (d, x) => (!d ? { k: "", v: "—", s: "Debug info off", cls: "d" } : !x ? { v: "—", cls: "d" } : null);
+W.client.simple = (f, c) => { const d = dbg(); return dbgNeed(d, d && d.fps != null) || { k: "Client FPS", v: fmtN(d.fps), u: "fps", s: fmtN(d.frame_time_ms, 1) + " ms", cls: level(d.fps, c.fpsGood, c.fpsWarn, true) }; };
+W.vram.simple = (f, c) => { const d = dbg(), v = d && d.vram; if (dbgNeed(d, v)) return Object.assign(dbgNeed(d, v), { k: "VRAM" }); const p = v.budget_mb ? (100 * v.used_mb) / v.budget_mb : 0; return { k: "VRAM", v: fmtN(p), u: "%", s: fmtN(v.used_mb / 1024, 1) + " / " + fmtN(v.budget_mb / 1024, 1) + " GB", cls: p >= c.crit ? "r" : p >= c.warn ? "y" : "g" }; };
+W.network.simple = (f, c) => { const d = dbg(), n = d && d.network; if (dbgNeed(d, n)) return Object.assign(dbgNeed(d, n), { k: "Ping" }); return { k: "Ping", v: fmtN(n.ping_ms), u: "ms", s: n.packet_loss_percent != null ? "loss " + fmtN(n.packet_loss_percent, 1) + "%" : "", cls: level(n.ping_ms, c.pingGood, c.pingWarn, false) }; };
+W.server.simple = (f, c) => { const d = dbg(), s = d && d.server; if (dbgNeed(d, s)) return Object.assign(dbgNeed(d, s), { k: "Server" }); const lv = level(s.fps, c.fpsGood, c.fpsWarn, true); return { k: "Server FPS", v: fmtN(s.fps, s.fps < 10 ? 1 : 0), u: "fps", s: lv === "g" ? "smooth" : lv === "y" ? "slow" : "struggling", cls: lv, alert: c.alertBelow > 0 && s.fps < c.alertBelow }; };
+W.shard.simple = () => { const d = dbg(); return { k: "Universe time", v: d && d.universe_time_unix_ms ? new Date(d.universe_time_unix_ms).toISOString().slice(11, 16) : "—", s: d ? d.shard_name || "" : "" }; };
+W.components.simple = () => { const v = get(S.frame, "vehicle.state"); if (!v || !v.power) return { k: "Power", v: "—", s: v ? "" : "Not in a seat", cls: "d" }; const off = SYSTEMS.filter(([k]) => v.power[k] === false).map(([, n]) => n); return { k: "Power", v: off.length ? off.length + " off" : "All on", word: true, s: off.join(", "), cls: off.length ? "y" : "g" }; };
+
+// ================================================================ emote wheels
+// One wheel per emote group, or all groups (tap the centre to switch group). Tap a slice to emote.
+W.wheel = {
+  round: true,
+  name: "Emote wheel", about: "Emotes as a reaction wheel", w: 3, h: 4,
+  opts: [{ k: "group", label: "Group", type: "select", options: ["all", ...EMOTE_GROUPS.map(([g]) => g)], labels: ["All groups (tap the centre to switch)", ...EMOTE_GROUPS.map(([, n]) => n)], def: "all" }],
+  title: (c) => { const g = EMOTE_GROUPS.find(([k]) => k === c.group); return g ? g[1] : "Emotes"; },
+  make(body, c, card) {
+    const NS = "http://www.w3.org/2000/svg", mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+    const key = "wheel:" + ((card._wd && card._wd.id) || "");
+    let gi = Math.max(0, EMOTE_GROUPS.findIndex(([k]) => k === (c.group === "all" ? store.get(key, "hello") : c.group)));
+    const svg = mk("svg", { viewBox: "0 0 240 240", class: "wheel" });
+    const empty = h("div", { class: "empty" });
+    add(body, svg, empty);
+    let slices = [];
+    const draw = () => {
+      const [, name, list] = EMOTE_GROUPS[gi];
+      svg.replaceChildren();
+      const R = 116, r = 46, cx = 120, cy = 120, N = list.length, pt = (a, rr) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)];
+      slices = list.map((e, i) => {
+        const a0 = (i / N) * 2 * Math.PI - Math.PI / 2 - Math.PI / N, a1 = a0 + (2 * Math.PI) / N, [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, r), [x3, y3] = pt(a0, r), [tx, ty] = pt(a0 + Math.PI / N, (R + r) / 2);
+        const a = "emote_" + e;
+        const g = mk("g", { class: "sl" });
+        g.append(mk("path", { d: `M${x0} ${y0}A${R} ${R} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 0 0 ${x3} ${y3}Z` }));
+        const t = mk("text", { x: tx, y: ty + 4, "text-anchor": "middle" }); t.textContent = actionLabel(a); g.append(t);
+        g.addEventListener("click", async () => {
+          if (g.classList.contains("off")) return;
+          g.classList.add("busy");
+          const res = await trigger(a, 0);
+          g.classList.remove("busy"); g.classList.add(res.status === "OK" ? "ok" : "bad");
+          if (res.status !== "OK") toast(actionLabel(a) + ": " + (RESULT_TEXT[res.status] || res.status), "warn", 2200);
+          setTimeout(() => g.classList.remove("ok", "bad"), 900);
+        });
+        svg.append(g);
+        return { g, a };
+      });
+      const mid = mk("g", { class: "mid" + (c.group === "all" ? " sw" : "") });
+      mid.append(mk("circle", { cx, cy, r: r - 6 }));
+      const t = mk("text", { x: cx, y: cy + (c.group === "all" ? 0 : 5), "text-anchor": "middle" }); t.textContent = name; mid.append(t);
+      if (c.group === "all") { const t2 = mk("text", { x: cx, y: cy + 16, "text-anchor": "middle", class: "hint" }); t2.textContent = (gi + 1) + " / " + EMOTE_GROUPS.length + " ›"; mid.append(t2); }
+      if (c.group === "all") mid.addEventListener("click", () => { gi = (gi + 1) % EMOTE_GROUPS.length; store.set(key, EMOTE_GROUPS[gi][0]); draw(); upd(); });
+      svg.append(mid);
+    };
+    const upd = () => {
+      let any = false;
+      for (const s of slices) { const on = S.actionMap.has(s.a) && S.wsOpen; any = any || on; s.g.classList.toggle("off", !on); }
+      empty.hidden = any || !S.actions; svg.classList.toggle("dimmed", !any);
+      if (!any) setText(empty, "Emotes work on foot. The game offers none right now.");
+    };
+    draw();
+    return upd;
+  },
+};

@@ -155,20 +155,65 @@ const isNarrow = (w) => w > 0 && w < 600;
 const refW = (n) => 66 * n - 12, refH = (n) => 35 * n - 12;
 // Per-widget text size, set in Customise: 0.5 to 2.5 times, on top of the automatic scaling.
 function textSize(wd) { const t = wd && wd.opts && +wd.opts.text; return t > 0 ? Math.max(0.5, Math.min(2.5, t)) : 1; }
+// Every widget comes in two versions (Full, Simple) and three shapes (v = vertical strip, h = horizontal
+// strip, sq = square). wd.opts.shape and wd.opts.simple; older widgets are Full and Square.
+const SHAPES = [["v", "Vertical"], ["h", "Horizontal"], ["sq", "Square"]];
+const shapeOf = (wd) => (wd && wd.opts && ["v", "h", "sq"].includes(wd.opts.shape) ? wd.opts.shape : "sq");
+const isSimple = (wd) => !!(wd && wd.opts && wd.opts.simple && W[wd.type] && hasSimple(W[wd.type]));
+const hasSimple = (def) => !!(def.simple || def.simpleCfg);
+// Size, in grid cells, a new widget of this shape starts at.
+function shapeSize(def, shape, simple) {
+  if (def.round) return [Math.max(5, def.w * 2), Math.max(8, def.h * 2)];
+  if (simple) return shape === "v" ? [3, 8] : shape === "h" ? [8, 3] : [4, 5];
+  const w = def.w * 2, hh = def.h * 2;
+  return shape === "v" ? [Math.max(3, Math.ceil(w / 2)), Math.min(24, Math.ceil(hh * 1.6))] : shape === "h" ? [Math.min(24, w * 2), Math.max(3, Math.ceil(hh / 2))] : [w, hh];
+}
+// Contents fill their card: the largest size (zoom) at which everything still fits the card, up to 2.4×,
+// times the card's own text size. Simple versions and wheels size themselves to the box instead.
 function zoomCard(card) {
-  const wd = card._wd, def = wd && W[wd.type];
-  if (!def || !card._zin) return;
-  const cw = card.clientWidth, ch = card.clientHeight;
-  if (!cw || !ch) return;
+  const wd = card._wd, def = wd && W[wd.type], zin = card._zin;
+  if (!def || !zin) return;
+  const t = textSize(wd);
   let k = 1;
-  if (!(wd.opts && wd.opts.scale === false)) {
-    const r = def.zoomRef ? def.zoomRef(cfgOf(wd), wd, cw) : [refW(def.w * 2), refH(def.h * 2)];
-    // Widgets whose parts can go one under the other keep their text size when made thin: the parts stack instead.
-    if (def.stack) r[0] = Math.min(r[0], Math.max(cw, def.stack));
-    k = Math.max(0.55, Math.min(1.8, Math.min(cw / r[0], ch / r[1])));
+  if (!(def.round || isSimple(wd))) {
+    const ch = card.clientHeight, cw = card.clientWidth;
+    if (!cw || !ch) return;
+    const cs = getComputedStyle(card), availH = ch - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    zin.classList.add("measure");
+    // Fits: not taller than the card, and no text spills out of its box (sideways) anywhere inside.
+    const boxes = [...card.querySelectorAll(".pb, .pb *")].filter((e) => !(e instanceof SVGElement) && e.tagName !== "CANVAS" && getComputedStyle(e).display !== "inline");
+    const fits = (z) => {
+      zin.style.zoom = String(z);
+      if (zin.offsetHeight * z > availH + 1 || zin.scrollWidth > zin.clientWidth + 1) return false;
+      for (const e of boxes) if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) return false;
+      return true;
+    };
+    let lo = 0.5, hi = 2.4;
+    if (fits(hi)) lo = hi;
+    else for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
+    zin.classList.remove("measure");
+    k = lo;
   }
-  const z = Math.round(k * textSize(wd) * 20) / 20;
-  if (card._z !== z) { card._z = z; card._zin.style.zoom = z === 1 ? "" : String(z); }
+  const z = Math.round(k * t * 20) / 20;
+  card._z = z; zin.style.zoom = z === 1 ? "" : String(z);
+  if (card._wd && card._wd.opts && card._wd.opts.simple) zin.style.zoom = "";
+}
+
+// The Simple version: the widget's main number or word, as big as the box allows.
+function makeSimple(body, def, c, card, sub) {
+  const k = h("div", { class: "sk" }), v = h("div", { class: "sv" }), num = h("span"), unit = h("small"), s2 = h("div", { class: "ss" });
+  v.append(num, unit);
+  body.classList.add("simp");
+  add(body, k, v, s2);
+  return (f) => {
+    let r = null;
+    try { r = def.simple(f, c, card) || null; } catch (e) { console.error(e); }
+    setText(k, (r && r.k) || "");
+    setText(num, r && r.v != null && r.v !== "" ? String(r.v) : "—"); setCls(num, r && r.cls ? "c" + r.cls : "");
+    setText(unit, r && r.v != null && r.v !== "" && r.v !== "—" ? r.u || "" : ""); setText(s2, (r && r.s) || "");
+    v.classList.toggle("word", !!(r && r.word));
+    card.classList.toggle("alert", !!(r && r.alert));
+  };
 }
 
 // Builds a layout into `host`. Returns tiles: [{ wd, card, upd }].
@@ -192,15 +237,17 @@ function drawLayout(host, layout, opts = {}) {
     const def = W[wd.type];
     const c = cfgOf(wd);
     const sub = h("span", { class: "sub" });
+    const shape = shapeOf(wd), simple = isSimple(wd);
     const body = h("div", { class: "pb" + (def.pf ? " pf" : "") });
     const zin = h("div", { class: "zin" }, h("div", { class: "h" }, h("span", { class: "ttl", text: widgetTitle(wd) }), sub), body);
-    const card = h("section", { class: "panel wd wd-" + wd.type + (wd.opts && wd.opts.compact ? " compact" : "") + (opts.selected === wd.id ? " sel" : "") }, zin);
+    const card = h("section", { class: "panel wd wd-" + wd.type + " shape-" + shape + (simple ? " simple" : "") + (def.round ? " round" : "") + (opts.selected === wd.id ? " sel" : "") }, zin);
     card._zin = zin;
     if (narrow) card.style.minHeight = Math.max(90, wd.h * 44) + "px";
     else { card.style.gridColumn = `${wd.x + 1} / span ${wd.w}`; card.style.gridRow = `${wd.y + 1} / span ${wd.h}`; }
     card._wd = wd;
     let upd = () => {};
-    try { upd = def.make(body, c, card, sub) || upd; } catch (e) { console.error(e); add(body, h("div", { class: "empty", text: "Widget error: " + e.message })); }
+    if (simple && def.simpleCfg) Object.assign(c, def.simpleCfg);
+    try { upd = (simple && def.simple ? makeSimple(body, def, c, card, sub) : def.make(body, c, card, sub)) || upd; } catch (e) { console.error(e); add(body, h("div", { class: "empty", text: "Widget error: " + e.message })); }
     if (opts.editing) {
       // Drag the right edge (wider), the bottom edge (taller) or the corner (both).
       if (opts.selected === wd.id && opts.onText) {
@@ -215,13 +262,15 @@ function drawLayout(host, layout, opts = {}) {
     tiles.push({ wd, card, upd });
     grid.append(card);
   }
-  if (host.firstChild && host.firstChild._ro) host.firstChild._ro.disconnect();
+  if (host.firstChild && host.firstChild._ro) { host.firstChild._ro.disconnect(); clearInterval(host.firstChild._fit); }
   host.replaceChildren(grid);
   // Contents grow and shrink with their card: text, numbers, bars and buttons, not just the box.
   if (narrow) { for (const t of tiles) { const z = textSize(t.wd); if (z !== 1) t.card._zin.style.zoom = String(z); } }
   if (!narrow) {
     grid._ro = new ResizeObserver((entries) => { for (const e of entries) zoomCard(e.target); });
     for (const t of tiles) grid._ro.observe(t.card);
+    // Contents change as the game sends data (a message becomes a list, a list grows): fit again now and then.
+    grid._fit = setInterval(() => { if (!grid.isConnected) return clearInterval(grid._fit); if (document.visibilityState === "visible") for (const t of tiles) zoomCard(t.card); }, 1500);
   }
   return { grid, tiles, rowH, gap };
 }

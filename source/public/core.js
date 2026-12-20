@@ -99,12 +99,14 @@ const LABELS = {
 };
 // Emotes in five groups. Each group has an icon: icons/emote_<group>.svg.
 const EMOTE_GROUPS = [
-  ["greet", "Greet", ["wave", "greet", "salute", "bow", "attention", "atease", "come"]],
-  ["reply", "Reply", ["agree", "disagree", "wait", "point", "gasp", "failure"]],
-  ["celebrate", "Celebrate", ["cheer", "clap", "dance", "flex", "gloat", "laugh", "launch", "whistle"]],
-  ["taunt", "Taunt", ["taunt", "rude", "threaten", "chicken", "blah", "burp", "smell"]],
-  ["mood", "Mood", ["angry", "bored", "cry", "flirt", "sit", "sleep"]],
+  ["hello", "Hello", ["wave", "greet", "bow", "come", "whistle"], "emote_greet"],
+  ["military", "Military", ["salute", "attention", "atease", "point", "wait"], "emote_military"],
+  ["yesno", "Yes / no", ["agree", "disagree", "gasp", "failure", "blah"], "emote_reply"],
+  ["celebrate", "Celebrate", ["cheer", "clap", "dance", "flex", "gloat", "laugh", "launch"], "emote_celebrate"],
+  ["taunt", "Taunt", ["taunt", "rude", "threaten", "chicken", "burp", "smell"], "emote_taunt"],
+  ["mood", "Mood", ["angry", "bored", "cry", "flirt", "sit", "sleep"], "emote_mood"],
 ];
+const EMOTE_ICON = Object.fromEntries(EMOTE_GROUPS.map(([g, , , i]) => [g, i]));
 const EMOTE_GROUP_OF = new Map(EMOTE_GROUPS.flatMap(([g, , l]) => l.map((e) => ["emote_" + e, g])));
 function actionLabel(name) { return LABELS[name] || (/^emote_/.test(name) ? name.slice(6).replace(/^\w/, (c) => c.toUpperCase()) : null) || name.replace(/^v_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); }
 
@@ -196,7 +198,7 @@ function trigger(action, holdMs) {
 function actionIcon(a) {
   if (a === "@master") return "master_mode";
   if (/^v_enter_remote_turret_\d/.test(a)) return "enter_remote_turret";
-  if (/^emote_/.test(a)) return "emote_" + (EMOTE_GROUP_OF.get(a) || "mood");
+  if (/^emote_/.test(a)) return EMOTE_ICON[EMOTE_GROUP_OF.get(a)] || "emote_mood";
   return String(a).replace(/^v_/, "");
 }
 function iconEl(name, cls) {

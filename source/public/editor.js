@@ -302,7 +302,7 @@ function customiseTab() {
   }
   function inGrid(ev) { const r = canvasInfo.grid.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom + 200; }
   function addWidget(type, opts, title, ev) {
-    const def = W[type], dw = Math.min(COLS, def.w * 2), dh = def.h * 2;
+    const def = W[type], [sw, sh] = shapeSize(def, (opts && opts.shape) || "sq", !!(opts && opts.simple)), dw = Math.min(COLS, sw), dh = sh;
     let pos;
     if (ev) { if (!inGrid(ev)) return; const c = cellAt(ev.clientX, ev.clientY); pos = { x: clamp(c.col, 0, COLS - dw), y: Math.max(0, c.row) }; }
     else pos = firstFree(dw, dh);
@@ -328,7 +328,7 @@ function customiseTab() {
     ["buttons", "Power buttons", "All, engines, weapons, shields", { actions: [{ a: "v_power_toggle" }, { a: "v_power_toggle_thrusters" }, { a: "v_power_toggle_weapons" }, { a: "v_power_toggle_shields" }], cols: 4, style: "compact" }, "Power"],
     ["buttons", "On-foot gear", "Helmet, visor wipe, flashlight", { actions: [{ a: "toggleEquipHelmet" }, { a: "visor_wipe" }, { a: "toggle_flashlight" }], cols: 3, style: "box" }, "On foot"],
     ["buttons", "Remote turrets", "Enter remote turret 1, 2 or 3", { actions: [{ a: "v_enter_remote_turret_1" }, { a: "v_enter_remote_turret_2" }, { a: "v_enter_remote_turret_3" }], cols: 1, style: "line" }, "Remote turrets"],
-    ["emotes", "Emotes", "All 34 emotes in five groups, with tabs", { show: "tabs", style: "box" }, ""],
+    ["emotes", "Emotes", "All 34 emotes in six groups, with tabs", { show: "tabs", style: "box" }, ""],
   ];
   const WGROUPS = [["Game info", ["defence", "ship", "qt", "op", "guns", "you", "vitals", "where", "contract", "status"]], ["Performance", ["client", "vram", "network", "server", "history", "components", "shard", "value"]], ...ADDON.groups];
   function fold(name, count, kids) {
@@ -342,6 +342,24 @@ function customiseTab() {
       const el = h("div", { class: "wpal" }, label, h("small", { text: about }));
       el.addEventListener("pointerdown", (e) => startPaletteDrag(e, label, Object.assign((ev) => fn(ev), { preview: (ev) => { if (inGrid(ev)) { const c = cellAt(ev.clientX, ev.clientY); ghostAt(clamp(c.col, 0, COLS - 6), Math.max(0, c.row), 6, 6); } } })));
       return el;
+    };
+    // One row per widget: its name, then a small shape for each version (vertical, horizontal, square).
+    // Each shape is a widget of its own: drag it onto the page, or click it to add it.
+    const shapeBtn = (type, shape, simple, label, opts, title) => {
+      const def = W[type], [sw, sh] = shapeSize(def, shape, simple);
+      const name = label + (simple ? " · simple" : "") + " · " + SHAPES.find(([k]) => k === shape)[1].toLowerCase();
+      const el = h("button", { type: "button", class: "shp shp-" + shape, title: name }, h("i"));
+      el.addEventListener("pointerdown", (e) => startPaletteDrag(e, name, Object.assign((ev) => addWidget(type, Object.assign(clone(opts || {}), { shape, simple: simple || undefined }), title || "", ev), {
+        preview: (ev) => { if (inGrid(ev)) { const c = cellAt(ev.clientX, ev.clientY); ghostAt(clamp(c.col, 0, COLS - sw), Math.max(0, c.row), Math.min(COLS, sw), sh); } } })));
+      return el;
+    };
+    const wrow = (type, label, about, opts, title) => {
+      const def = W[type];
+      if (!def) return null;
+      const shapes = (simple) => h("span", { class: "shps" }, SHAPES.map(([k]) => shapeBtn(type, k, simple, label, opts, title)));
+      return h("div", { class: "wrow" },
+        h("div", { class: "wr-top" }, h("div", { class: "grow" }, h("b", { text: label }), h("small", { text: about })), def.round ? h("span", { class: "shps" }, shapeBtn(type, "sq", false, label, opts, title)) : shapes(false)),
+        !def.round && hasSimple(def) ? h("div", { class: "wr-simple" }, h("span", { class: "grow", text: "Simple" }), shapes(true)) : null);
     };
     const search = h("input", { type: "search", placeholder: "Filter actions…", value: E.actionQ });
     const groupsBox = h("div");
@@ -370,9 +388,12 @@ function customiseTab() {
     fill();
     palette.replaceChildren(
       h("div", { class: "h2", text: "Widgets" }),
-      fold("Buttons & emotes", null, () => h("div", {}, pal("Buttons", "Any game actions as touch buttons", (ev) => addWidget("buttons", { actions: [], cols: 4 }, "My buttons", ev)),
-        ...PRESETS.map(([type, label, about, opts, title]) => pal(label, about, (ev) => addWidget(type, clone(opts), title, ev))))),
-      ...WGROUPS.map(([g, types]) => fold(g, types.length, () => h("div", {}, types.map((t) => pal(W[t].name, W[t].about, (ev) => addWidget(t, {}, "", ev)))))),
+      h("div", { class: "muted small", text: "Each shape is its own widget: vertical, horizontal or square. Drag one onto the page." }),
+      fold("Buttons & emotes", null, () => h("div", {}, wrow("buttons", "Buttons", "Any game actions as touch buttons", { actions: [], cols: 4 }, "My buttons"),
+        ...PRESETS.map(([type, label, about, opts, title]) => wrow(type, label, about, opts, title)))),
+      fold("Emote wheels", EMOTE_GROUPS.length + 1, () => h("div", {}, wrow("wheel", "All emotes", "Tap the centre to switch group", { group: "all" }, ""),
+        ...EMOTE_GROUPS.map(([g, n, l]) => wrow("wheel", n, l.map((e) => actionLabel("emote_" + e)).join(", "), { group: g }, "")))),
+      ...WGROUPS.map(([g, types]) => fold(g, types.length, () => h("div", {}, types.map((t) => wrow(t, W[t].name, W[t].about, {}, ""))))),
       h("div", { class: "h2", text: "Game actions" }),
       h("div", { class: "muted small", text: "Click to add to the selected Buttons widget, or drag onto any Buttons widget." }),
       search, groupsBox);
@@ -432,13 +453,15 @@ function customiseTab() {
     const wIn = h("input", { type: "number", min: 1, max: COLS, value: wd.w }), hIn = h("input", { type: "number", min: 1, max: 80, value: wd.h });
     wIn.addEventListener("change", () => { wd.w = clamp(+wIn.value, 1, COLS); wd.x = Math.min(wd.x, COLS - wd.w); settle(wd); redraw(); });
     hIn.addEventListener("change", () => { wd.h = clamp(+hIn.value, 1, 80); settle(wd); redraw(); });
-    const sc = h("input", { type: "checkbox", checked: wd.opts.scale !== false });
-    sc.addEventListener("change", () => { wd.opts.scale = sc.checked ? undefined : false; redraw(); });
-    out.push(h("label", { class: "f", text: "Title (blank = default)" }), title, h("label", { class: "f", text: `Size: columns (of ${COLS}) × rows` }), h("div", { class: "two" }, wIn, hIn),
-      h("label", { class: "chk" }, sc, "Contents grow and shrink with the card"));
-    const cp = h("input", { type: "checkbox", checked: !!wd.opts.compact });
-    cp.addEventListener("change", () => { wd.opts.compact = cp.checked || undefined; redraw(); });
-    out.push(h("label", { class: "chk" }, cp, "Compact card (tighter, smaller title)"));
+    out.push(h("label", { class: "f", text: "Title (blank = default)" }), title, h("label", { class: "f", text: `Size: columns (of ${COLS}) × rows` }), h("div", { class: "two" }, wIn, hIn));
+    if (!def.round) {
+      // Version and shape: the same choices as the shapes in the widget list.
+      const ver = h("select", {}, h("option", { value: "", text: "Full", selected: !wd.opts.simple }), hasSimple(def) ? h("option", { value: "1", text: "Simple", selected: !!wd.opts.simple }) : null);
+      ver.addEventListener("change", () => { wd.opts.simple = ver.value ? true : undefined; redraw(); });
+      const shp = h("select", {}, SHAPES.map(([k, n]) => h("option", { value: k, text: n, selected: shapeOf(wd) === k })));
+      shp.addEventListener("change", () => { wd.opts.shape = shp.value; redraw(); });
+      out.push(h("label", { class: "f", text: "Version · shape" }), h("div", { class: "two" }, ver, shp));
+    }
     const tv = h("span", { class: "muted", text: Math.round(textSize(wd) * 100) + "%" });
     const tr = h("input", { type: "range", min: 50, max: 250, step: 5, value: Math.round(textSize(wd) * 100) });
     tr.addEventListener("input", () => { tv.textContent = tr.value + "%"; setText(wd, +tr.value / 100); });

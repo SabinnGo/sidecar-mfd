@@ -163,7 +163,7 @@ const send = (b, m) => b.ws.send(JSON.stringify(m));
   ok(!!(await pc.wait("notice", (m) => /colours/.test(m.text))), "bad colours refused");
   const ok2 = await fetch(local + "/icons/lights.svg").then((r) => r.text());
   ok(/stroke="#ffffff"/.test(ok2) && !/script/i.test(ok2), "icons are built in and plain white");
-  for (const n of ["toggleEquipHelmet", "visor_wipe", "enter_remote_turret", "emote_greet", "emote_reply", "emote_celebrate", "emote_taunt", "emote_mood"]) {
+  for (const n of ["toggleEquipHelmet", "visor_wipe", "enter_remote_turret", "emote_greet", "emote_reply", "emote_celebrate", "emote_taunt", "emote_mood", "emote_military"]) {
     const t = await fetch(local + "/icons/" + n + ".svg").then((r) => r.text());
     ok(/#ffffff/.test(t) && !/c2pa|metadata|script/i.test(t) && !/placeholder/i.test(t), "v2.5 icon " + n + " built in and clean");
   }

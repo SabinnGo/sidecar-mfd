@@ -64,10 +64,12 @@ Open it with the small pencil icon in the top-right corner. The gear icon next t
 
 * **Screens strip** (top): every screen that uses Sidecar, in its real proportions: this PC's browser, each touch window, and each linked phone or tablet. Click one to edit **its own pages**. **New screens** holds the pages a newly linked screen starts with.
 * **Pages** (tabs above the canvas): each screen has one page per state you're in: Combat, Quantum, Mining / salvage, Turret, On foot, Menu. Sidecar switches page by itself as you play. **＋ New page** adds your own page; set **Show when** to a state, or to *Only when I pick it* and it becomes a button in that screen's top bar. **Copy this page to…** sends the page to other screens.
-* **Canvas** (middle): the page, at the shape of the selected screen. Drag a widget to move it. Drag its right edge, bottom edge or corner to resize it; its contents (text, gauges, buttons) grow and shrink with it. Untick *Contents grow and shrink with the card* on a widget to turn that off. To make a card's text bigger or smaller on its own, select it and use **A− / A+** on the card, or the **Text size** slider (50% to 250%). Phones held upright show the widgets stacked.
+* **Canvas** (middle): the page, at the shape of the selected screen. Drag a widget to move it. Drag its right edge, bottom edge or corner to resize it; its contents (text, gauges, buttons) are drawn as big as fits the card. To make a card's text bigger or smaller on its own, select it and use **A− / A+** on the card, or the **Text size** slider (50% to 250%). Phones held upright show the widgets stacked.
 * **Widgets** (left): buttons and emotes, ship and game info (including Contract), and the performance widgets. Ready-made button sets: Power, On-foot gear (helmet, visor wipe, flashlight) and Remote turrets.
-* **Emotes widget**: all 34 emotes in five groups (Greet, Reply, Celebrate, Taunt, Mood). *Show* picks group tabs, every emote, or one group only, so you can place several small emote widgets.
-* **Styles**: Buttons and Emotes widgets have a *Style*: **Box** (tile, icon above the name), **Line** (a list, icon beside the name) or **Compact** (small and tight). Any widget can be set to *Compact card* (tighter, smaller title). When a widget is made thin, buttons drop to fewer columns and side-by-side parts (like Systems and Weapons) go one under the other instead of shrinking.
+* **Versions and shapes**: every widget comes as **Full** or **Simple** (just the main value, as big as the box allows, e.g. server FPS or ping), each in three shapes: **Vertical** strip, **Horizontal** strip or **Square**. In the widget list each widget is one row with a small shape for each; drag the one you want. A selected widget's *Version · shape* can be changed later.
+* **Emotes widget**: all 34 emotes in six groups (Hello, Military, Yes / no, Celebrate, Taunt, Mood). *Show* picks group tabs, every emote, or one group only.
+* **Emote wheels**: one reaction wheel per group (tap a slice to emote), plus an *All emotes* wheel where tapping the centre switches group.
+* **Styles**: Buttons and Emotes widgets have a *Style*: **Box** (tile, icon above the name), **Line** (a list, icon beside the name) or **Compact** (small and tight). When a widget is made thin, buttons drop to fewer columns and side-by-side parts (like Systems and Weapons) go one under the other instead of shrinking.
 * **Game actions** (left): in folding groups (On foot, Emotes, Remote turrets, Flight, Flight assists, Weapons & targeting, Power, Lights / doors / locks, Mining / salvage / scanning, Quantum, Other). Click one to add it to the selected Buttons widget, or drag it onto any Buttons widget. Buttons show an icon (a placeholder square for now); untick *Show icons* on a Buttons widget for labels only.
 * **Save <screen>** saves only the screen you're editing. Other screens keep their pages. Everything is kept in `sidecar-layout.json` next to `SidecarMFD.exe`. **Export** and **Import** move pages between PCs.
 
@@ -97,16 +99,6 @@ Linking code, touch windows, colours, updates, connection, passphrase, demo, dev
 
 On the PC page, **Settings > Try a demo (fake game)**. A built-in fake game cycles through on foot, flight, quantum travel, turret, mining and EVA.
 
-## Addons
-
-Optional extras, added from **Settings > Addons** on the PC. Sidecar downloads them from the [sidecar-addons](https://github.com/SabinnGo/sidecar-addons) releases, checks each download's SHA-256 fingerprint before installing, and keeps them up to date (you can turn that off).
-
-* **Fleet**: your org's fleet, events, payouts, rescue beacons and battlemap. Needs your org's server. You're Hidden every time Sidecar starts.
-* **Inventory scanner**: reads item and ore tooltips with OCR and keeps your inventory on your PC.
-* **Org trackers**: the org's ore stockpile, ore requests and blueprints. Shares only what you pick.
-
-Addons live in the `addons` folder next to `SidecarMFD.exe`. Removing one asks whether to keep its data.
-
 ## Advanced options
 
 You don't need these. The server inside accepts them when run from source (`node bridge.js …`):
@@ -119,7 +111,6 @@ You don't need these. The server inside accepts them when run from source (`node
   --mock               Start in demo mode
   --no-browser         Don't open the page on the PC at start
   --rate <hz>          Updates per second to devices (default 10)
-  --no-addon-updates   Don't check for addon updates
 ```
 
 ## Security notes
