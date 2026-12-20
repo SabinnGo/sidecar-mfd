@@ -175,28 +175,39 @@ function zoomCard(card) {
   if (!def || !zin) return;
   const t = textSize(wd);
   let k = 1;
-  if (!(def.round || isSimple(wd))) {
+  const own = def.round || (isSimple(wd) && !!def.simple);
+  if (!own) {
     const ch = card.clientHeight, cw = card.clientWidth;
     if (!cw || !ch) return;
-    const cs = getComputedStyle(card), availH = ch - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    // Heights are compared as drawn on screen (getBoundingClientRect), so the result is the same whatever
+    // way the browser reports sizes inside zoomed content, and in Customise's scaled-down preview.
+    const cs = getComputedStyle(card), cr = card.getBoundingClientRect();
+    const availH = (ch - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) * (cr.height / card.offsetHeight);
+    const before = zin.style.zoom;
     zin.classList.add("measure");
     // Fits: not taller than the card, and no text spills out of its box (sideways) anywhere inside.
     const boxes = [...card.querySelectorAll(".pb, .pb *")].filter((e) => !(e instanceof SVGElement) && e.tagName !== "CANVAS" && getComputedStyle(e).display !== "inline");
     const fits = (z) => {
       zin.style.zoom = String(z);
-      if (zin.offsetHeight * z > availH + 1 || zin.scrollWidth > zin.clientWidth + 1) return false;
+      if (zin.getBoundingClientRect().height > availH + 1 || zin.scrollWidth > zin.clientWidth + 1) return false;
       for (const e of boxes) if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) return false;
       return true;
     };
+    // Keep the size it has while it still fits and the best size is only a little bigger: numbers that
+    // change as you play must not make the text jump up and down.
+    const cur = card._k;
     let lo = 0.5, hi = 2.4;
+    if (cur && fits(cur)) lo = cur;
     if (fits(hi)) lo = hi;
     else for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
     zin.classList.remove("measure");
-    k = lo;
+    k = cur && lo >= cur && lo - cur < 0.15 ? cur : lo;
+    zin.style.zoom = before;
   }
+  card._k = k;
   const z = Math.round(k * t * 20) / 20;
-  card._z = z; zin.style.zoom = z === 1 ? "" : String(z);
-  if (card._wd && card._wd.opts && card._wd.opts.simple) zin.style.zoom = "";
+  if (own && isSimple(wd)) { if (zin.style.zoom) zin.style.zoom = ""; return; }
+  if (card._z !== z) { card._z = z; zin.style.zoom = z === 1 ? "" : String(z); }
 }
 
 // The Simple version: the widget's main number or word, as big as the box allows.
